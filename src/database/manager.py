@@ -1,0 +1,608 @@
+"""
+Real database manager with full SQLite implementation.
+"""
+import aiosqlite
+import asyncio
+from typing import Dict, List, Any, Optional, Tuple
+from datetime import datetime
+import structlog
+from .models import DatabaseSchema, User, Leader, Subscription, Trade
+from .encryption import EncryptionManager, EncryptionError
+
+logger = structlog.get_logger()
+
+
+class DatabaseError(Exception):
+    """Database operation error"""
+    pass
+
+
+class DatabaseManager:
+    """
+    Real SQLite database manager with full CRUD operations and encryption support.
+    """
+
+    def __init__(self, db_path: str = "hyperliquid_bot.db"):
+        self.db_path = db_path
+        self.connection = None
+        self.encryption_manager = EncryptionManager()
+
+    async def initialize(self):
+        """Initialize database with tables and enable foreign keys"""
+        try:
+            self.connection = await aiosqlite.connect(self.db_path)
+
+            # Enable foreign key support
+            await self.connection.execute("PRAGMA foreign_keys = ON")
+
+            # Create all tables
+            for table_sql in DatabaseSchema.CREATE_TABLES.values():
+                await self.connection.execute(table_sql)
+
+            await self.connection.commit()
+            logger.info("Real database initialized", path=self.db_path)
+
+        except Exception as e:
+            logger.error("Database initialization failed", error=str(e))
+            raise DatabaseError(f"Failed to initialize database: {str(e)}")
+
+    async def create_user(self, telegram_id: int, username: str, wallet_address: str,
+                         api_key: str, secret_key: str) -> bool:
+        """Create new user with encrypted API key and secret key"""
+        try:
+            # Check if user already exists
+            existing_user = await self.get_user(telegram_id)
+            if existing_user:
+                logger.warning("User already exists", telegram_id=telegram_id)
+                return False
+
+            # Encrypt API key and secret key
+            encrypted_api_data = self.encryption_manager.encrypt_api_key(api_key, telegram_id)
+            encrypted_secret_data = self.encryption_manager.encrypt_api_key(secret_key, telegram_id)
+
+            # Insert user
+            await self.connection.execute(
+                """
+                INSERT INTO users (telegram_id, username, wallet_address, encrypted_api_key,
+                                  encrypted_secret_key, encryption_salt, created_at, last_login)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    telegram_id,
+                    username,
+                    wallet_address,
+                    encrypted_api_data["encrypted_key"],
+                    encrypted_secret_data["encrypted_key"],
+                    encrypted_api_data["salt"],  # Using same salt for both
+                    datetime.utcnow(),
+                    datetime.utcnow()
+                )
+            )
+
+            # Create default user settings
+            await self.connection.execute(
+                """
+                INSERT INTO user_settings (telegram_id, created_at, updated_at)
+                VALUES (?, ?, ?)
+                """,
+                (telegram_id, datetime.utcnow(), datetime.utcnow())
+            )
+
+            await self.connection.commit()
+            logger.info("User created successfully", telegram_id=telegram_id, username=username)
+            return True
+
+        except Exception as e:
+            await self.connection.rollback()
+            logger.error("User creation failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to create user: {str(e)}")
+
+    async def get_user(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        """Get user by telegram ID"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT telegram_id, username, wallet_address, encrypted_api_key,
+                       encrypted_secret_key, encryption_salt, created_at, is_active, last_login
+                FROM users
+                WHERE telegram_id = ?
+                """,
+                (telegram_id,)
+            )
+
+            row = await cursor.fetchone()
+            if not row:
+                return None
+
+            return {
+                "telegram_id": row[0],
+                "username": row[1],
+                "wallet_address": row[2],
+                "encrypted_api_key": row[3],
+                "encrypted_secret_key": row[4],
+                "encryption_salt": row[5],
+                "created_at": row[6],
+                "is_active": bool(row[7]),
+                "last_login": row[8]
+            }
+
+        except Exception as e:
+            logger.error("Get user failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to get user: {str(e)}")
+
+    async def get_user_api_key(self, telegram_id: int) -> Optional[str]:
+        """Get decrypted API key for user"""
+        try:
+            user_data = await self.get_user(telegram_id)
+            if not user_data:
+                return None
+
+            encrypted_data = {
+                "encrypted_key": user_data["encrypted_api_key"],
+                "salt": user_data["encryption_salt"]
+            }
+
+            return self.encryption_manager.decrypt_api_key(encrypted_data, telegram_id)
+
+        except EncryptionError as e:
+            logger.error("API key decryption failed", telegram_id=telegram_id, error=str(e))
+            return None
+        except Exception as e:
+            logger.error("Get API key failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to get API key: {str(e)}")
+
+    async def get_user_secret_key(self, telegram_id: int) -> Optional[str]:
+        """Get decrypted secret key for user"""
+        try:
+            user_data = await self.get_user(telegram_id)
+            if not user_data:
+                return None
+
+            encrypted_data = {
+                "encrypted_key": user_data["encrypted_secret_key"],
+                "salt": user_data["encryption_salt"]
+            }
+
+            return self.encryption_manager.decrypt_api_key(encrypted_data, telegram_id)
+
+        except EncryptionError as e:
+            logger.error("Secret key decryption failed", telegram_id=telegram_id, error=str(e))
+            return None
+        except Exception as e:
+            logger.error("Get secret key failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to get secret key: {str(e)}")
+
+    async def update_user_login(self, telegram_id: int) -> bool:
+        """Update user's last login timestamp"""
+        try:
+            await self.connection.execute(
+                "UPDATE users SET last_login = ? WHERE telegram_id = ?",
+                (datetime.utcnow(), telegram_id)
+            )
+            await self.connection.commit()
+            return True
+
+        except Exception as e:
+            logger.error("Update user login failed", telegram_id=telegram_id, error=str(e))
+            return False
+
+    async def update_user_api_keys(self, telegram_id: int, api_key: str, secret_key: str) -> bool:
+        """Update user's API key and secret key"""
+        try:
+            # Check if user exists
+            user = await self.get_user(telegram_id)
+            if not user:
+                logger.warning("User not found for API key update", telegram_id=telegram_id)
+                return False
+
+            # Encrypt new keys
+            encrypted_api_data = self.encryption_manager.encrypt_api_key(api_key, telegram_id)
+            encrypted_secret_data = self.encryption_manager.encrypt_api_key(secret_key, telegram_id)
+
+            # Update user API keys
+            await self.connection.execute(
+                """
+                UPDATE users
+                SET encrypted_api_key = ?, encrypted_secret_key = ?, encryption_salt = ?
+                WHERE telegram_id = ?
+                """,
+                (
+                    encrypted_api_data["encrypted_key"],
+                    encrypted_secret_data["encrypted_key"],
+                    encrypted_api_data["salt"],  # Using same salt for both
+                    telegram_id
+                )
+            )
+            await self.connection.commit()
+            logger.info("User API keys updated", telegram_id=telegram_id)
+            return True
+
+        except Exception as e:
+            await self.connection.rollback()
+            logger.error("Update user API keys failed", telegram_id=telegram_id, error=str(e))
+            return False
+
+    async def create_leader(self, address: str, name: str) -> bool:
+        """Create or update leader"""
+        try:
+            await self.connection.execute(
+                """
+                INSERT OR REPLACE INTO leaders (address, name, created_at)
+                VALUES (?, ?, ?)
+                """,
+                (address, name, datetime.utcnow())
+            )
+            await self.connection.commit()
+            logger.info("Leader created/updated", address=address, name=name)
+            return True
+
+        except Exception as e:
+            logger.error("Leader creation failed", address=address, error=str(e))
+            raise DatabaseError(f"Failed to create leader: {str(e)}")
+
+    async def get_leader(self, address: str) -> Optional[Dict[str, Any]]:
+        """Get leader by address"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT address, name, followers_count, total_pnl, created_at, is_verified
+                FROM leaders
+                WHERE address = ?
+                """,
+                (address,)
+            )
+
+            row = await cursor.fetchone()
+            if not row:
+                return None
+
+            return {
+                "address": row[0],
+                "name": row[1],
+                "followers_count": row[2],
+                "total_pnl": str(row[3]) if row[3] else "0",
+                "created_at": row[4],
+                "is_verified": bool(row[5])
+            }
+
+        except Exception as e:
+            logger.error("Get leader failed", address=address, error=str(e))
+            raise DatabaseError(f"Failed to get leader: {str(e)}")
+
+    async def create_subscription(self, telegram_id: int, leader_address: str, copy_ratio: float) -> bool:
+        """Create subscription to leader"""
+        try:
+            await self.connection.execute(
+                """
+                INSERT OR REPLACE INTO subscriptions
+                (telegram_id, leader_address, copy_ratio, is_active, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (telegram_id, leader_address, copy_ratio, True, datetime.utcnow(), datetime.utcnow())
+            )
+            await self.connection.commit()
+            logger.info("Subscription created", telegram_id=telegram_id, leader=leader_address, ratio=copy_ratio)
+            return True
+
+        except Exception as e:
+            logger.error("Subscription creation failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to create subscription: {str(e)}")
+
+    async def get_user_subscriptions(self, telegram_id: int) -> List[Dict[str, Any]]:
+        """Get all subscriptions for a user"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT s.id, s.leader_address, s.copy_ratio, s.is_active, s.created_at,
+                       l.name as leader_name, l.is_verified
+                FROM subscriptions s
+                LEFT JOIN leaders l ON s.leader_address = l.address
+                WHERE s.telegram_id = ?
+                ORDER BY s.created_at DESC
+                """,
+                (telegram_id,)
+            )
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "leader_address": row[1],
+                    "copy_ratio": float(row[2]),
+                    "is_active": bool(row[3]),
+                    "created_at": row[4],
+                    "leader_name": row[5] or "Unknown",
+                    "leader_verified": bool(row[6]) if row[6] is not None else False
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Get subscriptions failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to get subscriptions: {str(e)}")
+
+    async def toggle_subscription_status(self, subscription_id: int, is_active: bool) -> bool:
+        """Activate or deactivate subscription"""
+        try:
+            await self.connection.execute(
+                "UPDATE subscriptions SET is_active = ?, updated_at = ? WHERE id = ?",
+                (is_active, datetime.utcnow(), subscription_id)
+            )
+            await self.connection.commit()
+            logger.info("Subscription status updated", id=subscription_id, active=is_active)
+            return True
+
+        except Exception as e:
+            logger.error("Toggle subscription failed", id=subscription_id, error=str(e))
+            raise DatabaseError(f"Failed to toggle subscription: {str(e)}")
+
+    async def record_trade(self, telegram_id: int, leader_address: str, symbol: str,
+                          side: str, size: str, price: str, order_id: int = None) -> int:
+        """Record a trade execution"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                INSERT INTO trades (telegram_id, leader_address, symbol, side, size, price, order_id, timestamp)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (telegram_id, leader_address, symbol, side, size, price, order_id, datetime.utcnow())
+            )
+            await self.connection.commit()
+
+            trade_id = cursor.lastrowid
+            logger.info("Trade recorded", trade_id=trade_id, symbol=symbol, side=side, size=size)
+            return trade_id
+
+        except Exception as e:
+            logger.error("Trade recording failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to record trade: {str(e)}")
+
+    async def update_trade_status(self, trade_id: int, status: str, execution_time_ms: int = None, fees: str = None) -> bool:
+        """Update trade status and execution details"""
+        try:
+            await self.connection.execute(
+                """
+                UPDATE trades
+                SET status = ?, execution_time_ms = ?, fees = ?
+                WHERE id = ?
+                """,
+                (status, execution_time_ms, fees, trade_id)
+            )
+            await self.connection.commit()
+            logger.info("Trade status updated", trade_id=trade_id, status=status)
+            return True
+
+        except Exception as e:
+            logger.error("Trade status update failed", trade_id=trade_id, error=str(e))
+            raise DatabaseError(f"Failed to update trade status: {str(e)}")
+
+    async def get_user_settings(self, telegram_id: int) -> Dict[str, Any]:
+        """Get user settings"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT max_position_size, max_daily_loss, max_leverage, risk_level, notifications_enabled
+                FROM user_settings
+                WHERE telegram_id = ?
+                """,
+                (telegram_id,)
+            )
+
+            row = await cursor.fetchone()
+            if not row:
+                # Return default settings
+                return {
+                    "max_position_size": "1000",
+                    "max_daily_loss": "100",
+                    "max_leverage": 5,
+                    "risk_level": "medium",
+                    "notifications_enabled": True
+                }
+
+            return {
+                "max_position_size": str(row[0]),
+                "max_daily_loss": str(row[1]),
+                "max_leverage": row[2],
+                "risk_level": row[3],
+                "notifications_enabled": bool(row[4])
+            }
+
+        except Exception as e:
+            logger.error("Get user settings failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to get user settings: {str(e)}")
+
+    async def update_user_settings(self, telegram_id: int, settings: Dict[str, Any]) -> bool:
+        """Update user settings"""
+        try:
+            await self.connection.execute(
+                """
+                UPDATE user_settings
+                SET max_position_size = ?, max_daily_loss = ?, max_leverage = ?,
+                    risk_level = ?, notifications_enabled = ?, updated_at = ?
+                WHERE telegram_id = ?
+                """,
+                (
+                    settings.get("max_position_size"),
+                    settings.get("max_daily_loss"),
+                    settings.get("max_leverage"),
+                    settings.get("risk_level"),
+                    settings.get("notifications_enabled"),
+                    datetime.utcnow(),
+                    telegram_id
+                )
+            )
+            await self.connection.commit()
+            logger.info("User settings updated", telegram_id=telegram_id)
+            return True
+
+        except Exception as e:
+            logger.error("Update user settings failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to update user settings: {str(e)}")
+
+    async def get_database_stats(self) -> Dict[str, Any]:
+        """Get database statistics"""
+        try:
+            stats = {}
+
+            # Count tables
+            for table in ["users", "leaders", "subscriptions", "trades"]:
+                cursor = await self.connection.execute(f"SELECT COUNT(*) FROM {table}")
+                count = await cursor.fetchone()
+                stats[f"{table}_count"] = count[0]
+
+            # Active subscriptions
+            cursor = await self.connection.execute(
+                "SELECT COUNT(*) FROM subscriptions WHERE is_active = 1"
+            )
+            count = await cursor.fetchone()
+            stats["active_subscriptions"] = count[0]
+
+            return stats
+
+        except Exception as e:
+            logger.error("Get database stats failed", error=str(e))
+            return {}
+
+    async def get_user_by_telegram_id(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        """Get user by telegram ID"""
+        return await self.get_user(telegram_id)
+
+    async def add_leader_subscription(self, user_id: int, leader_address: str) -> bool:
+        """Add a leader subscription for a user"""
+        try:
+            # First create/get the leader
+            await self.create_leader(leader_address, f"Leader_{leader_address[:8]}")
+
+            # Then create the subscription with default copy ratio
+            return await self.create_subscription(user_id, leader_address, 0.1)
+
+        except Exception as e:
+            logger.error("Failed to add leader subscription", error=str(e))
+            return False
+
+    async def remove_leader_subscription(self, user_id: int, leader_address: str) -> bool:
+        """Remove a leader subscription for a user"""
+        try:
+            # Find the subscription ID first
+            cursor = await self.connection.execute(
+                "SELECT id FROM subscriptions WHERE telegram_id = ? AND leader_address = ?",
+                (user_id, leader_address)
+            )
+            row = await cursor.fetchone()
+
+            if row:
+                subscription_id = row[0]
+                return await self.toggle_subscription_status(subscription_id, False)
+            else:
+                return False  # Subscription not found
+
+        except Exception as e:
+            logger.error("Failed to remove leader subscription", error=str(e))
+            return False
+
+    async def get_leader_followers(self, leader_address: str) -> List[Dict[str, Any]]:
+        """Get all active followers of a leader"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT s.telegram_id as user_id, s.copy_ratio, u.wallet_address
+                FROM subscriptions s
+                JOIN users u ON s.telegram_id = u.telegram_id
+                WHERE s.leader_address = ? AND s.is_active = 1
+                """,
+                (leader_address,)
+            )
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    'user_id': row[0],
+                    'copy_ratio': float(row[1]),
+                    'wallet_address': row[2]
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Failed to get leader followers", error=str(e))
+            return []
+
+    async def get_user_leaders(self, user_id: int) -> List[str]:
+        """Get all active leader addresses for a user"""
+        try:
+            cursor = await self.connection.execute(
+                "SELECT leader_address FROM subscriptions WHERE telegram_id = ? AND is_active = 1",
+                (user_id,)
+            )
+
+            rows = await cursor.fetchall()
+            return [row[0] for row in rows]
+
+        except Exception as e:
+            logger.error("Failed to get user leaders", error=str(e))
+            return []
+
+    async def get_all_active_leaders(self) -> List[str]:
+        """Get all leader addresses that have active followers"""
+        try:
+            cursor = await self.connection.execute(
+                "SELECT DISTINCT leader_address FROM subscriptions WHERE is_active = 1"
+            )
+
+            rows = await cursor.fetchall()
+            return [row[0] for row in rows]
+
+        except Exception as e:
+            logger.error("Failed to get active leaders", error=str(e))
+            return []
+
+    async def log_copy_trade(self, user_id: int, leader_address: str,
+                           original_trade: Dict[str, Any], executed_trade: Dict[str, Any],
+                           status: str) -> bool:
+        """Log a copy trade execution"""
+        try:
+            # Use the existing record_trade method with adapted parameters
+            symbol = original_trade.get('coin', 'UNKNOWN')
+            side = original_trade.get('side', 'B')  # Keep original format (B/A)
+            amount = original_trade.get('sz', '0')
+            price = original_trade.get('px', '0')
+            order_id = executed_trade.get('order_id')
+
+            trade_id = await self.record_trade(user_id, leader_address, symbol, side, amount, price, order_id)
+
+            # Update trade status
+            if trade_id and status:
+                execution_time = executed_trade.get('execution_time_ms')
+                await self.update_trade_status(trade_id, status, execution_time)
+
+            return bool(trade_id)
+
+        except Exception as e:
+            logger.error("Failed to log copy trade", error=str(e))
+            return False
+
+    async def cleanup_old_trades(self, cutoff_date: datetime) -> int:
+        """Clean up old trade records"""
+        try:
+            cursor = await self.connection.execute(
+                "DELETE FROM trades WHERE timestamp < ?",
+                (cutoff_date.isoformat(),)
+            )
+            await self.connection.commit()
+
+            deleted_count = cursor.rowcount
+            logger.info("Old trades cleaned up", deleted_count=deleted_count)
+            return deleted_count
+
+        except Exception as e:
+            logger.error("Failed to cleanup old trades", error=str(e))
+            return 0
+
+    async def close(self):
+        """Close database connection"""
+        try:
+            if self.connection:
+                await self.connection.close()
+                logger.info("Database connection closed")
+        except Exception as e:
+            logger.error("Error closing database", error=str(e))

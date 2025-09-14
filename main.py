@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""
+Main entry point for the Hyperliquid Copy Trading Bot.
+"""
+import asyncio
+import os
+import sys
+import signal
+from typing import Dict, Any
+import structlog
+from dotenv import load_dotenv
+
+from src.core.copy_trading_engine import CopyTradingEngine
+from src.database.encryption import EncryptionManager
+
+# Load environment variables
+load_dotenv()
+
+# Configure structured logging
+structlog.configure(
+    processors=[
+        structlog.processors.TimeStamper(fmt="ISO"),
+        structlog.dev.ConsoleRenderer()
+    ],
+    wrapper_class=structlog.make_filtering_bound_logger(20),  # INFO level
+    logger_factory=structlog.PrintLoggerFactory(),
+    context_class=dict,
+    cache_logger_on_first_use=True,
+)
+
+logger = structlog.get_logger()
+
+
+def load_config() -> Dict[str, Any]:
+    """Load configuration from environment variables"""
+    config = {
+        # Core settings
+        'testnet': os.getenv('USE_TESTNET', 'true').lower() == 'true',
+        'database_path': os.getenv('DATABASE_PATH', 'copytrading.db'),
+
+        # Hyperliquid API settings
+        'hyperliquid_api_key': os.getenv('HYPERLIQUID_API_KEY'),
+        'hyperliquid_secret_key': os.getenv('HYPERLIQUID_SECRET_KEY'),
+
+        # WebSocket settings
+        'websocket_url': os.getenv('WEBSOCKET_URL'),
+
+        # Telegram bot settings
+        'telegram_bot_token': os.getenv('TELEGRAM_BOT_TOKEN'),
+
+        # Performance settings
+        'rate_limit_rps': float(os.getenv('RATE_LIMIT_RPS', '8')),
+        'max_concurrent_trades': int(os.getenv('MAX_CONCURRENT_TRADES', '5')),
+
+        # Security
+        'encryption_key': os.getenv('ENCRYPTION_KEY'),
+    }
+
+    # Set appropriate WebSocket URL based on testnet setting
+    if not config['websocket_url']:
+        if config['testnet']:
+            config['websocket_url'] = 'wss://api.hyperliquid-testnet.xyz/ws'
+        else:
+            config['websocket_url'] = 'wss://api.hyperliquid.xyz/ws'
+
+    return config
+
+
+def validate_config(config: Dict[str, Any]) -> bool:
+    """Validate required configuration"""
+    required_keys = ['encryption_key']
+    optional_keys = ['hyperliquid_api_key', 'hyperliquid_secret_key', 'telegram_bot_token']
+
+    # Check required keys
+    missing_required = [key for key in required_keys if not config.get(key)]
+    if missing_required:
+        logger.error("Missing required environment variables", missing=missing_required)
+        return False
+
+    # Warn about missing optional keys
+    missing_optional = [key for key in optional_keys if not config.get(key)]
+    if missing_optional:
+        logger.warning("Missing optional environment variables - some features may be limited",
+                      missing=missing_optional)
+
+    # Validate encryption key
+    if len(config['encryption_key']) < 32:
+        logger.error("ENCRYPTION_KEY must be at least 32 characters long")
+        return False
+
+    # Trading keys validation
+    if config.get('hyperliquid_api_key') and not config.get('hyperliquid_secret_key'):
+        logger.error("HYPERLIQUID_SECRET_KEY is required when HYPERLIQUID_API_KEY is set")
+        return False
+
+    return True
+
+
+async def main():
+    """Main application entry point"""
+    print("🚀 Starting Hyperliquid Copy Trading Bot")
+    print("=" * 50)
+
+    # Load and validate configuration
+    config = load_config()
+
+    if not validate_config(config):
+        logger.error("Configuration validation failed")
+        sys.exit(1)
+
+    # Display configuration summary
+    logger.info("Configuration loaded",
+               testnet=config['testnet'],
+               rate_limit=config['rate_limit_rps'],
+               max_concurrent=config['max_concurrent_trades'],
+               has_trading_keys=bool(config.get('hyperliquid_api_key')),
+               has_telegram=bool(config.get('telegram_bot_token')))
+
+    # Initialize copy trading engine
+    engine = CopyTradingEngine(config)
+
+    # Setup signal handlers for graceful shutdown
+    def signal_handler(sig, frame):
+        logger.info("Shutdown signal received", signal=sig)
+        asyncio.create_task(engine.stop())
+
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+
+    try:
+        # Initialize and start the engine
+        await engine.initialize()
+        await engine.start()
+
+    except KeyboardInterrupt:
+        logger.info("Shutdown requested by user")
+    except Exception as e:
+        logger.error("Fatal error", error=str(e))
+        sys.exit(1)
+    finally:
+        logger.info("Copy trading bot shutdown complete")
+
+
+def create_sample_env():
+    """Create a sample .env file if it doesn't exist"""
+    env_file = '.env'
+
+    if os.path.exists(env_file):
+        return
+
+    sample_content = """# Hyperliquid Copy Trading Bot Configuration
+
+# Core Settings
+USE_TESTNET=true
+DATABASE_PATH=copytrading.db
+
+# Security (REQUIRED)
+# Generate with: python -c "import secrets; print(secrets.token_hex(32))"
+ENCRYPTION_KEY=your_64_character_encryption_key_here
+
+# Hyperliquid API Keys (Required for trading)
+# Get from: https://app.hyperliquid-testnet.xyz (for testnet)
+# HYPERLIQUID_API_KEY=your_api_key_here
+# HYPERLIQUID_SECRET_KEY=your_secret_key_here
+
+# Telegram Bot (Optional but recommended)
+# Get from: @BotFather on Telegram
+# TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
+
+# Performance Settings (Optional)
+RATE_LIMIT_RPS=8
+MAX_CONCURRENT_TRADES=5
+
+# WebSocket URL (Auto-configured based on testnet setting)
+# WEBSOCKET_URL=wss://api.hyperliquid-testnet.xyz/ws
+"""
+
+    try:
+        with open(env_file, 'w') as f:
+            f.write(sample_content)
+        print(f"✅ Sample .env file created: {env_file}")
+        print("Please edit it with your actual configuration values.")
+    except Exception as e:
+        print(f"❌ Failed to create .env file: {e}")
+
+
+if __name__ == "__main__":
+    # Create sample .env file if needed
+    if not os.path.exists('.env'):
+        create_sample_env()
+        print("\n⚠️  Please configure .env file before running the bot")
+        sys.exit(0)
+
+    # Run the main application
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n👋 Goodbye!")
+    except Exception as e:
+        print(f"\n❌ Fatal error: {e}")
+        sys.exit(1)

@@ -1,0 +1,71 @@
+[project]
+name = "hyperliquid-copy-bot"
+version = "1.0.0"
+description = "Hyperliquid copy trading bot with Telegram interface"
+readme = "README.md"
+requires-python = ">=3.10,<3.11"
+dependencies = [
+    "hyperliquid-python-sdk==0.18.0",
+    "aiogram==3.14.0",
+    "aiohttp==3.9.0",
+    "asyncio-mqtt==0.16.1",
+    "cryptography==42.0.8",
+    "python-dotenv==1.0.1",
+    "asyncpg>=0.29.0",
+    "aiosqlite>=0.20.0",
+    "pydantic>=2.5.0",
+    "structlog>=23.2.0",
+    "tenacity>=8.2.0",
+    "prometheus-client>=0.19.0",
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.21.0",
+    "pytest-cov>=4.1.0",
+    "pytest-benchmark>=4.0.0",
+    "bcrypt>=4.1.0",
+    "redis>=5.0.0",
+    "websockets>=11.0,<12.0",
+    "psutil>=5.9.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "--cov=src",
+    "--cov-report=term-missing",
+    "--cov-report=html",
+    "--strict-markers",
+]
+markers = [
+    "integration: marks tests as integration tests",
+    "benchmark: marks tests as benchmark tests",
+    "e2e: marks tests as end-to-end tests",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["tests/*", "*/migrations/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if self.debug:",
+    "if settings.DEBUG",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if 0:",
+    "if __name__ == .__main__.:",
+    "class .*\\bProtocol\\):",
+    "@(abc\\.)?abstractmethod",
+]
