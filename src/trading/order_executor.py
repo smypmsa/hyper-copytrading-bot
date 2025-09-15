@@ -13,7 +13,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 from .rate_limiter import RateLimiter
-from api import TradingError
+from ..api import TradingError
 
 logger = structlog.get_logger()
 

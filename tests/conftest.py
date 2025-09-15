@@ -10,16 +10,16 @@ import tempfile
 from unittest.mock import AsyncMock
 from dotenv import load_dotenv
 
-# Add src directory to Python path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+# Add project root to Python path
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from api import HyperliquidClient
-from trading.order_executor import OrderExecutor
-from trading.websocket_manager import WebSocketManager
-from trading.position_tracker import PositionTracker
-from database.manager import DatabaseManager
-from risk.engine import RiskEngine
-from monitoring.health import HealthChecker
+from src.api import HyperliquidClient
+from src.trading.order_executor import OrderExecutor
+from src.trading.websocket_manager import WebSocketManager
+from src.trading.position_tracker import PositionTracker
+from src.database.manager import DatabaseManager
+from src.risk.engine import RiskEngine
+from src.monitoring.health import HealthChecker
 
 # Load environment variables
 load_dotenv()
