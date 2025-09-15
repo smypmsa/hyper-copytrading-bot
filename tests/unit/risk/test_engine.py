@@ -34,7 +34,8 @@ class TestRiskEngine:
         assert limits["max_leverage"] == 5
         assert limits["max_daily_loss"] == Decimal("100")
         assert limits["max_daily_trades"] == 50
-        assert limits["max_portfolio_exposure"] == Decimal("0.8")
+        assert limits["max_portfolio_exposure"] == Decimal("10.0")
+        assert limits["max_single_position_exposure"] == Decimal("5.0")
 
     @pytest.mark.asyncio
     async def test_validate_trade_valid(self, risk_engine):
@@ -126,7 +127,13 @@ class TestRiskEngine:
     @pytest.mark.asyncio
     async def test_validate_trade_invalid_size_format(self, risk_engine):
         """Test validation with invalid size format"""
-        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "invalid", "price": "50000.0"}
+        trade = {
+            "telegram_id": 12345,
+            "symbol": "BTC",
+            "side": "B",
+            "size": "invalid",
+            "price": "50000.0",
+        }
 
         result = await risk_engine.validate_trade(trade)
 
@@ -136,7 +143,13 @@ class TestRiskEngine:
     @pytest.mark.asyncio
     async def test_validate_trade_invalid_price_format(self, risk_engine):
         """Test validation with invalid price format"""
-        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "1.0", "price": "invalid_price"}
+        trade = {
+            "telegram_id": 12345,
+            "symbol": "BTC",
+            "side": "B",
+            "size": "1.0",
+            "price": "invalid_price",
+        }
 
         result = await risk_engine.validate_trade(trade)
 
@@ -146,7 +159,13 @@ class TestRiskEngine:
     @pytest.mark.asyncio
     async def test_validate_trade_zero_size(self, risk_engine):
         """Test validation with zero size"""
-        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "0.0", "price": "50000.0"}
+        trade = {
+            "telegram_id": 12345,
+            "symbol": "BTC",
+            "side": "B",
+            "size": "0.0",
+            "price": "50000.0",
+        }
 
         result = await risk_engine.validate_trade(trade)
 
@@ -156,7 +175,13 @@ class TestRiskEngine:
     @pytest.mark.asyncio
     async def test_validate_trade_zero_price(self, risk_engine):
         """Test validation with zero price"""
-        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "1.0", "price": "0.0"}
+        trade = {
+            "telegram_id": 12345,
+            "symbol": "BTC",
+            "side": "B",
+            "size": "1.0",
+            "price": "0.0",
+        }
 
         result = await risk_engine.validate_trade(trade)
 

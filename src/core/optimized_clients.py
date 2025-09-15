@@ -110,7 +110,9 @@ class OptimizedDatabaseManager:
             await self.cache_manager.delete(key)
 
     # Delegate other methods to base manager
-    async def add_leader_subscription(self, user_id: int, leader_address: str, copy_ratio: float = 0.1) -> bool:
+    async def add_leader_subscription(
+        self, user_id: int, leader_address: str, copy_ratio: float = 0.1
+    ) -> bool:
         result = await self.base_db_manager.add_leader_subscription(
             user_id, leader_address, copy_ratio
         )

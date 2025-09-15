@@ -208,7 +208,9 @@ class CopyTradingEngine:
 
         logger.info("Copy trading engine stopped")
 
-    async def add_leader(self, leader_address: str, user_id: int, copy_ratio: float = 0.1) -> bool:
+    async def add_leader(
+        self, leader_address: str, user_id: int, copy_ratio: float = 0.1
+    ) -> bool:
         """Add a leader to monitor for a specific user"""
         try:
             # Add to database

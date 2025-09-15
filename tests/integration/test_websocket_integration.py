@@ -48,6 +48,7 @@ class TestWebSocketManager:
     @pytest.mark.asyncio
     async def test_connect_success(self, ws_manager, mock_websocket):
         """Test successful WebSocket connection"""
+
         async def mock_connect(*args, **kwargs):
             return mock_websocket
 

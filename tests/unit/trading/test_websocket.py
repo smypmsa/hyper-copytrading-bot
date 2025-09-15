@@ -117,7 +117,9 @@ class TestWebSocketManager:
         # Check that both user events and fills subscriptions were created
         assert f"userEvents:{leader_address}" in ws_manager.subscriptions
         assert f"userFills:{leader_address}" in ws_manager.subscriptions
-        assert mock_websocket.send.call_count == 2  # Two subscriptions: userEvents and userFills
+        assert (
+            mock_websocket.send.call_count == 2
+        )  # Two subscriptions: userEvents and userFills
 
         # Verify the subscription message format for the first call (userEvents)
         first_call_args = mock_websocket.send.call_args_list[0][0][0]
@@ -160,12 +162,12 @@ class TestWebSocketManager:
         ws_manager.subscriptions[f"userEvents:{leader_address}"] = {
             "subscription_id": 1,
             "user_address": leader_address,
-            "type": "userEvents"
+            "type": "userEvents",
         }
         ws_manager.subscriptions[f"userFills:{leader_address}"] = {
             "subscription_id": 2,
             "user_address": leader_address,
-            "type": "userFills"
+            "type": "userFills",
         }
 
         await ws_manager.unsubscribe_from_leader(leader_address)

@@ -121,7 +121,9 @@ class HyperliquidClient:
                 self.exchange = None
                 self.wallet = None
 
-    async def _make_request(self, endpoint: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    async def _make_request(
+        self, endpoint: str, data: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """Make HTTP request to Hyperliquid API"""
         url = f"{self.base_url}{endpoint}"
 
@@ -190,7 +192,9 @@ class HyperliquidClient:
 
         try:
             # Try unit test API call format first
-            return await self._make_request("/info", {"type": "clearinghouseState", "user": user_address})
+            return await self._make_request(
+                "/info", {"type": "clearinghouseState", "user": user_address}
+            )
         except Exception:
             # Fallback to SDK for real usage
             async def _api_call():
@@ -227,7 +231,9 @@ class HyperliquidClient:
                 logger.error("JSON parsing error", address=user_address, error=str(e))
                 raise TradingError(f"Invalid response format from API: {str(e)}")
             except Exception as e:
-                logger.error("Failed to get user state", address=user_address, error=str(e))
+                logger.error(
+                    "Failed to get user state", address=user_address, error=str(e)
+                )
                 # Check if it's a known API error format
                 if "Failed to deserialize" in str(e) or "JSON" in str(e):
                     raise TradingError(
@@ -244,7 +250,9 @@ class HyperliquidClient:
 
         try:
             # Try unit test API call format first
-            return await self._make_request("/info", {"type": "openOrders", "user": user_address})
+            return await self._make_request(
+                "/info", {"type": "openOrders", "user": user_address}
+            )
         except Exception:
             # Fallback to SDK for real usage
             async def _api_call():
@@ -286,7 +294,9 @@ class HyperliquidClient:
 
         try:
             # Try unit test API call format first - convert to exchange format
-            side = order_request.get("side", "B" if order_request.get("is_buy", True) else "A")
+            side = order_request.get(
+                "side", "B" if order_request.get("is_buy", True) else "A"
+            )
             exchange_request = {
                 "action": {
                     "type": "order",
@@ -294,7 +304,8 @@ class HyperliquidClient:
                         {
                             "a": order_request["coin"],
                             "b": side == "B",
-                            "p": order_request.get("px") or order_request.get("limit_px"),
+                            "p": order_request.get("px")
+                            or order_request.get("limit_px"),
                             "s": order_request["sz"],
                             "r": False,
                             "t": {"limit": {"tif": "Gtc"}},
@@ -324,7 +335,9 @@ class HyperliquidClient:
                     return result
                 else:
                     error_msg = (
-                        result.get("response", "Unknown error") if result else "No response"
+                        result.get("response", "Unknown error")
+                        if result
+                        else "No response"
                     )
                     logger.error("Order placement failed", error=error_msg)
                     raise TradingError(f"Order failed: {error_msg}")
@@ -356,9 +369,10 @@ class HyperliquidClient:
 
         try:
             # Try unit test API call format first
-            return await self._make_request("/exchange", {
-                "action": {"type": "cancel", "cancels": [{"a": coin, "o": order_id}]}
-            })
+            return await self._make_request(
+                "/exchange",
+                {"action": {"type": "cancel", "cancels": [{"a": coin, "o": order_id}]}},
+            )
         except Exception:
             # Fallback to exchange client for real usage
             async def _api_call():
@@ -376,7 +390,9 @@ class HyperliquidClient:
                     return result
                 else:
                     error_msg = (
-                        result.get("response", "Unknown error") if result else "No response"
+                        result.get("response", "Unknown error")
+                        if result
+                        else "No response"
                     )
                     raise TradingError(f"Cancel failed: {error_msg}")
 
@@ -388,22 +404,34 @@ class HyperliquidClient:
         """Get market data for a coin"""
         try:
             # Try unit test API call format first
-            response = await self._make_request("/info", {"type": "l2Book", "coin": coin})
+            response = await self._make_request(
+                "/info", {"type": "l2Book", "coin": coin}
+            )
             if isinstance(response, list):
                 if not response:
                     raise ValueError("Market data not found")
                 response = response[0]  # Get first item from list
 
             # Check if response has levels (l2Book format) and convert to expected format
-            if "levels" in response and isinstance(response["levels"], list) and len(response["levels"]) >= 2:
+            if (
+                "levels" in response
+                and isinstance(response["levels"], list)
+                and len(response["levels"]) >= 2
+            ):
                 # Extract best bid and ask from levels
                 bids = response["levels"][0] if response["levels"][0] else []
-                asks = response["levels"][1] if len(response["levels"]) > 1 and response["levels"][1] else []
+                asks = (
+                    response["levels"][1]
+                    if len(response["levels"]) > 1 and response["levels"][1]
+                    else []
+                )
 
                 if bids and asks:
                     best_bid = float(bids[0]["px"]) if bids else 0
                     best_ask = float(asks[0]["px"]) if asks else 0
-                    mid_price = (best_bid + best_ask) / 2 if best_bid and best_ask else 0
+                    mid_price = (
+                        (best_bid + best_ask) / 2 if best_bid and best_ask else 0
+                    )
 
                     return {
                         "coin": coin,
@@ -447,7 +475,9 @@ class HyperliquidClient:
                         "markPx": str(mid_price),
                         "midPx": str(mid_price),
                         "prevDayPx": str(float(mid_price) * 0.98),  # Approximate
-                        "dayNtlVlm": coin_info.get("dayNtlVlm", "0") if coin_info else "0",
+                        "dayNtlVlm": coin_info.get("dayNtlVlm", "0")
+                        if coin_info
+                        else "0",
                     }
                 else:
                     logger.warning("Coin not found in market data", coin=coin)
@@ -476,13 +506,17 @@ class HyperliquidClient:
 
         try:
             # Try unit test API call format first
-            return await self._make_request("/info", {"type": "userFills", "user": user_address})
+            return await self._make_request(
+                "/info", {"type": "userFills", "user": user_address}
+            )
         except Exception:
             # Fallback to SDK for real usage
             try:
                 fills = self.info.user_fills(user_address)
                 logger.info(
-                    "Fills retrieved", address=user_address[:8] + "...", count=len(fills)
+                    "Fills retrieved",
+                    address=user_address[:8] + "...",
+                    count=len(fills),
                 )
                 return fills or []
 
@@ -565,9 +599,10 @@ class HyperliquidClient:
         try:
             # For unit tests, use _make_request; for real usage, fallback to SDK
             return await self._make_request("/info", {"type": "meta"})
-        except Exception as e:
+        except Exception:
             # Fallback to SDK for real usage
             try:
+
                 async def _api_call():
                     return self.info.meta()
 

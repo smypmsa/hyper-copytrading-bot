@@ -5,7 +5,6 @@ Tests for database manager functionality.
 import pytest
 import tempfile
 import os
-from unittest.mock import AsyncMock
 
 import sys
 
@@ -26,6 +25,7 @@ class TestDatabaseManager:
 
         # Mock encryption manager
         from unittest.mock import MagicMock
+
         db = DatabaseManager(db_path)
         db.encryption_manager = MagicMock()
         db.encryption_manager.encrypt_api_key.return_value = {

@@ -13,7 +13,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 from .rate_limiter import RateLimiter
-from api.hyperliquid_client import TradingError
+from api import TradingError
 
 logger = structlog.get_logger()
 
@@ -549,7 +549,9 @@ class OrderExecutor:
             logger.error("Failed to get order status", order_id=order_id, error=str(e))
             return {"status": "error", "error": str(e)}
 
-    def _validate_trade(self, trade_data: Dict[str, Any], risk_limits: Dict[str, Any]) -> Tuple[bool, str]:
+    def _validate_trade(
+        self, trade_data: Dict[str, Any], risk_limits: Dict[str, Any]
+    ) -> Tuple[bool, str]:
         """Validate trade against risk limits"""
         try:
             # Check if asset is allowed
@@ -560,7 +562,9 @@ class OrderExecutor:
 
             # Check position size limit
             size = float(trade_data.get("sz", 0))
-            max_position_size = float(risk_limits.get("max_position_size", float('inf')))
+            max_position_size = float(
+                risk_limits.get("max_position_size", float("inf"))
+            )
             if size > max_position_size:
                 return False, f"Position size {size} exceeds limit {max_position_size}"
 

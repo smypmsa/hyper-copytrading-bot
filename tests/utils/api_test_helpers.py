@@ -5,7 +5,7 @@ Test utilities for handling API rate limiting and retries.
 import asyncio
 import random
 import time
-from typing import Callable, Any, Optional
+from typing import Callable, Any
 from functools import wraps
 import structlog
 from hyperliquid.utils.error import ClientError
@@ -23,7 +23,7 @@ class RateLimitHandler:
         max_retries: int = 3,
         base_delay: float = 1.0,
         max_delay: float = 30.0,
-        jitter: bool = True
+        jitter: bool = True,
     ):
         self.max_retries = max_retries
         self.base_delay = base_delay
@@ -33,7 +33,7 @@ class RateLimitHandler:
 
     def calculate_delay(self, attempt: int) -> float:
         """Calculate delay with exponential backoff and optional jitter."""
-        delay = min(self.base_delay * (2 ** attempt), self.max_delay)
+        delay = min(self.base_delay * (2**attempt), self.max_delay)
 
         if self.jitter:
             # Add random jitter (±25%)
@@ -43,11 +43,7 @@ class RateLimitHandler:
         return max(0.1, delay)  # Minimum 100ms delay
 
     async def execute_with_retry(
-        self,
-        func: Callable,
-        *args,
-        test_name: str = "unknown",
-        **kwargs
+        self, func: Callable, *args, test_name: str = "unknown", **kwargs
     ) -> Any:
         """
         Execute function with intelligent retry on 429 errors.
@@ -60,7 +56,7 @@ class RateLimitHandler:
                     "API call attempt",
                     test_name=test_name,
                     attempt=attempt + 1,
-                    max_attempts=self.max_retries + 1
+                    max_attempts=self.max_retries + 1,
                 )
 
                 result = await func(*args, **kwargs)
@@ -70,9 +66,7 @@ class RateLimitHandler:
                     del self.retry_counts[test_name]
 
                 logger.debug(
-                    "API call succeeded",
-                    test_name=test_name,
-                    attempt=attempt + 1
+                    "API call succeeded", test_name=test_name, attempt=attempt + 1
                 )
                 return result
 
@@ -81,31 +75,32 @@ class RateLimitHandler:
 
                 # Check if it's a 429 rate limit error
                 # ClientError has status_code as first argument
-                if hasattr(e, 'status_code') and e.status_code == 429:
+                if hasattr(e, "status_code") and e.status_code == 429:
+                    if attempt < self.max_retries:
+                        delay = self.calculate_delay(attempt)
 
-                        if attempt < self.max_retries:
-                            delay = self.calculate_delay(attempt)
+                        # Track retry statistics
+                        self.retry_counts[test_name] = (
+                            self.retry_counts.get(test_name, 0) + 1
+                        )
 
-                            # Track retry statistics
-                            self.retry_counts[test_name] = self.retry_counts.get(test_name, 0) + 1
+                        logger.warning(
+                            "Rate limit hit, retrying",
+                            test_name=test_name,
+                            attempt=attempt + 1,
+                            delay_seconds=delay,
+                            total_retries=self.retry_counts[test_name],
+                        )
 
-                            logger.warning(
-                                "Rate limit hit, retrying",
-                                test_name=test_name,
-                                attempt=attempt + 1,
-                                delay_seconds=delay,
-                                total_retries=self.retry_counts[test_name]
-                            )
-
-                            await asyncio.sleep(delay)
-                            continue
-                        else:
-                            logger.error(
-                                "Rate limit exceeded max retries",
-                                test_name=test_name,
-                                total_attempts=attempt + 1,
-                                total_retries=self.retry_counts.get(test_name, 0)
-                            )
+                        await asyncio.sleep(delay)
+                        continue
+                    else:
+                        logger.error(
+                            "Rate limit exceeded max retries",
+                            test_name=test_name,
+                            total_attempts=attempt + 1,
+                            total_retries=self.retry_counts.get(test_name, 0),
+                        )
 
                 # Re-raise non-429 errors immediately
                 raise e
@@ -123,14 +118,12 @@ class RateLimitHandler:
         return {
             "total_tests_retried": len(self.retry_counts),
             "retry_counts_by_test": self.retry_counts.copy(),
-            "total_retries": sum(self.retry_counts.values())
+            "total_retries": sum(self.retry_counts.values()),
         }
 
 
 def with_rate_limit_retry(
-    max_retries: int = 3,
-    base_delay: float = 1.0,
-    max_delay: float = 30.0
+    max_retries: int = 3, base_delay: float = 1.0, max_delay: float = 30.0
 ):
     """
     Decorator for test methods that automatically handles 429 rate limiting.
@@ -141,24 +134,25 @@ def with_rate_limit_retry(
             result = await self.client.get_meta_info()
             assert result is not None
     """
+
     def decorator(func):
         @wraps(func)
         async def wrapper(*args, **kwargs):
             handler = RateLimitHandler(
-                max_retries=max_retries,
-                base_delay=base_delay,
-                max_delay=max_delay
+                max_retries=max_retries, base_delay=base_delay, max_delay=max_delay
             )
 
             # Extract test name from function
-            test_name = getattr(func, '__name__', 'unknown')
-            if args and hasattr(args[0], '__class__'):
+            test_name = getattr(func, "__name__", "unknown")
+            if args and hasattr(args[0], "__class__"):
                 test_name = f"{args[0].__class__.__name__}.{test_name}"
 
             return await handler.execute_with_retry(
                 func, *args, test_name=test_name, **kwargs
             )
+
         return wrapper
+
     return decorator
 
 
@@ -186,10 +180,7 @@ class APITestSession:
         # Print final statistics
         stats = self.handler.get_retry_stats()
         if stats["total_retries"] > 0:
-            logger.info(
-                "API test session completed",
-                **stats
-            )
+            logger.info("API test session completed", **stats)
 
     async def call_api(self, func: Callable, *args, test_name: str = None, **kwargs):
         """
@@ -212,6 +203,7 @@ class APITestSession:
 
 # Pytest fixture for easy use
 import pytest
+
 
 @pytest.fixture
 async def api_session():

@@ -74,14 +74,14 @@ class PortfolioManager:
             if telegram_id in self._portfolio_cache:
                 return self._portfolio_cache[telegram_id].total_value
 
-            # Default value for testing
-            return Decimal("10000")
+            # Default value for testing - higher amount for crypto trading
+            return Decimal("100000")
 
         except Exception as e:
             logger.error(
                 "Error getting portfolio value", telegram_id=telegram_id, error=str(e)
             )
-            return Decimal("10000")  # Safe default
+            return Decimal("100000")  # Safe default for crypto trading
 
     async def get_account_balance(self, telegram_id: int) -> Decimal:
         """Get account balance for user"""

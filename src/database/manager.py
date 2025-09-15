@@ -131,7 +131,7 @@ class DatabaseManager:
         raise ConstraintViolationError(
             f"Invalid trade status: '{status}'. Must be one of: {list(status_mapping.keys())} or {list(status_mapping.values())}",
             constraint_type="CHECK_CONSTRAINT",
-            field="status"
+            field="status",
         )
 
     def _validate_risk_level(self, risk_level: str) -> None:
@@ -246,6 +246,7 @@ class DatabaseManager:
 
             # Generate a single salt for this user to be used for both keys
             import secrets
+
             user_salt = secrets.token_bytes(16)
 
             # Encrypt API key and secret key with the same salt
@@ -405,6 +406,7 @@ class DatabaseManager:
 
             # Generate a single salt for this user to be used for both keys
             import secrets
+
             user_salt = secrets.token_bytes(16)
 
             # Encrypt new keys with the same salt
@@ -652,7 +654,9 @@ class DatabaseManager:
                 (normalized_status, execution_time_ms, fees, trade_id),
             )
             await self.connection.commit()
-            logger.info("Trade status updated", trade_id=trade_id, status=normalized_status)
+            logger.info(
+                "Trade status updated", trade_id=trade_id, status=normalized_status
+            )
             return True
 
         except (ConstraintViolationError, DatabaseError):
@@ -769,7 +773,9 @@ class DatabaseManager:
         """Get user by telegram ID"""
         return await self.get_user(telegram_id)
 
-    async def add_leader_subscription(self, user_id: int, leader_address: str, copy_ratio: float = 0.1) -> bool:
+    async def add_leader_subscription(
+        self, user_id: int, leader_address: str, copy_ratio: float = 0.1
+    ) -> bool:
         """Add a leader subscription for a user"""
         try:
             # First create/get the leader
@@ -885,7 +891,9 @@ class DatabaseManager:
             if trade_id and status:
                 execution_time = executed_trade.get("execution_time_ms")
                 normalized_status = self._normalize_trade_status(status)
-                await self.update_trade_status(trade_id, normalized_status, execution_time)
+                await self.update_trade_status(
+                    trade_id, normalized_status, execution_time
+                )
 
             return bool(trade_id)
 
@@ -893,7 +901,9 @@ class DatabaseManager:
             logger.error("Failed to log copy trade", error=str(e))
             return False
 
-    async def get_user_trades(self, user_id: int, limit: int = 100) -> List[Dict[str, Any]]:
+    async def get_user_trades(
+        self, user_id: int, limit: int = 100
+    ) -> List[Dict[str, Any]]:
         """Get trades for a specific user"""
         try:
             cursor = await self.connection.execute(
@@ -947,14 +957,20 @@ class DatabaseManager:
             logger.error("Failed to cleanup old trades", error=str(e))
             return 0
 
-    async def get_decrypted_api_keys(self, telegram_id: int) -> tuple[Optional[str], Optional[str]]:
+    async def get_decrypted_api_keys(
+        self, telegram_id: int
+    ) -> tuple[Optional[str], Optional[str]]:
         """Get both decrypted API key and secret key for user"""
         try:
             api_key = await self.get_user_api_key(telegram_id)
             secret_key = await self.get_user_secret_key(telegram_id)
             return api_key, secret_key
         except Exception as e:
-            logger.error("Failed to get decrypted API keys", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Failed to get decrypted API keys",
+                telegram_id=telegram_id,
+                error=str(e),
+            )
             return None, None
 
     async def close(self):

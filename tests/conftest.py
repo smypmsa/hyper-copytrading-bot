@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 # Add src directory to Python path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from api.hyperliquid_client import HyperliquidClient
+from api import HyperliquidClient
 from trading.order_executor import OrderExecutor
 from trading.websocket_manager import WebSocketManager
 from trading.position_tracker import PositionTracker

@@ -42,7 +42,11 @@ class TestWebSocketManagerFixed:
         """Test successful WebSocket connection"""
         mock_websocket = AsyncMock()
 
-        with patch("websockets.connect", return_value=mock_websocket) as mock_connect:
+        # Mock the websocket connect as an awaitable that returns the mock
+        async def mock_websocket_connect(*args, **kwargs):
+            return mock_websocket
+
+        with patch("websockets.connect", side_effect=mock_websocket_connect) as mock_connect:
             with patch.object(ws_manager, "_test_dns_resolution", return_value=None):
                 with patch("asyncio.create_task"):  # Prevent actual task creation
                     await ws_manager.connect()

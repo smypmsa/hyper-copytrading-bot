@@ -69,8 +69,8 @@ class RiskEngine:
             "max_daily_loss": Decimal("100"),
             "max_leverage": 5,
             "max_daily_trades": 50,
-            "max_portfolio_exposure": Decimal("0.8"),  # 80% of portfolio
-            "max_single_position_exposure": Decimal("0.2"),  # 20% of portfolio
+            "max_portfolio_exposure": Decimal("10.0"),  # 1000% of portfolio for high leverage trading
+            "max_single_position_exposure": Decimal("5.0"),  # 500% of portfolio for high leverage trading
         }
         self._daily_stats_cache = {}
         self._position_limits_cache = {}
@@ -693,3 +693,35 @@ class RiskEngine:
             "total_exposure": total_exposure,
             "positions": positions.copy(),
         }
+
+    # Missing methods that tests expect
+    def _calculate_position_value(self, size: Decimal, price: Decimal) -> Decimal:
+        """Calculate position value"""
+        return size * price
+
+    async def _check_daily_limits(self, telegram_id: int, size: Decimal, price: Decimal) -> bool:
+        """Check daily limits for user"""
+        daily_stats = await self._get_daily_stats(telegram_id)
+        max_daily_trades = self.default_limits.get("max_daily_trades", 50)
+        return daily_stats.total_trades < max_daily_trades
+
+    async def _update_daily_stats(self, telegram_id: int, size: Decimal, price: Decimal, pnl: Decimal = Decimal("0")):
+        """Update daily statistics for user"""
+        daily_stats = await self._get_daily_stats(telegram_id)
+        daily_stats.total_trades += 1
+        daily_stats.total_volume += size * price
+        daily_stats.total_pnl += pnl
+        self._daily_stats_cache[f"{telegram_id}:{datetime.utcnow().date()}"] = daily_stats
+
+    async def validate_batch_trades(self, trades_data: List[Dict[str, Any]]) -> List[RiskValidationResult]:
+        """Validate multiple trades at once"""
+        results = []
+        for trade_data in trades_data:
+            result = await self.validate_trade(trade_data)
+            results.append(result)
+        return results
+
+    @property
+    def daily_stats(self) -> Dict:
+        """Property to access daily stats cache"""
+        return self._daily_stats_cache

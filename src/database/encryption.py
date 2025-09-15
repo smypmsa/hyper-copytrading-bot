@@ -45,7 +45,9 @@ class EncryptionManager:
         )
         return base64.urlsafe_b64encode(kdf.derive(user_data))
 
-    def encrypt_api_key_with_salt(self, api_key: str, user_id: int, salt: bytes) -> Dict[str, str]:
+    def encrypt_api_key_with_salt(
+        self, api_key: str, user_id: int, salt: bytes
+    ) -> Dict[str, str]:
         """
         Encrypt API key with user-specific derived key using provided salt.
 

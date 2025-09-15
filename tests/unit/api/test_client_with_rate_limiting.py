@@ -6,7 +6,7 @@ import pytest
 import os
 import sys
 import asyncio
-from unittest.mock import patch, AsyncMock
+from unittest.mock import patch
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
@@ -47,8 +47,7 @@ class TestHyperliquidClientWithRateHandling:
         async with APITestSession(global_delay=1.0) as session:
             # Test multiple calls with automatic spacing and retry
             meta_info = await session.call_api(
-                client.get_meta_info,
-                test_name="get_meta_info"
+                client.get_meta_info, test_name="get_meta_info"
             )
             assert meta_info is not None
 
@@ -56,7 +55,7 @@ class TestHyperliquidClientWithRateHandling:
             user_state = await session.call_api(
                 client.get_user_state,
                 "0x0000000000000000000000000000000000000000",
-                test_name="get_user_state"
+                test_name="get_user_state",
             )
             assert user_state is not None
 
@@ -74,9 +73,7 @@ class TestHyperliquidClientWithRateHandling:
 
             for i, address in enumerate(test_addresses):
                 task = session.call_api(
-                    client.get_user_state,
-                    address,
-                    test_name=f"batch_user_state_{i}"
+                    client.get_user_state, address, test_name=f"batch_user_state_{i}"
                 )
                 tasks.append(task)
 
@@ -112,8 +109,7 @@ class TestHyperliquidClientWithRateHandling:
         # Try to make a call that might trigger rate limiting
         try:
             await handler.execute_with_retry(
-                client.get_meta_info,
-                test_name="statistics_test"
+                client.get_meta_info, test_name="statistics_test"
             )
         except Exception:
             pass  # We're just testing statistics collection
@@ -132,13 +128,12 @@ class TestHyperliquidClientWithRateHandling:
         handler = RateLimitHandler(max_retries=3)
 
         # Mock a method to raise a non-429 error
-        with patch.object(client, 'get_meta_info') as mock_method:
+        with patch.object(client, "get_meta_info") as mock_method:
             mock_method.side_effect = ValueError("Test error")
 
             with pytest.raises(ValueError, match="Test error"):
                 await handler.execute_with_retry(
-                    client.get_meta_info,
-                    test_name="non_429_test"
+                    client.get_meta_info, test_name="non_429_test"
                 )
 
             # Should only be called once (no retries)
@@ -153,13 +148,12 @@ class TestHyperliquidClientWithRateHandling:
         handler = RateLimitHandler(max_retries=2, base_delay=0.1)
 
         # Mock a method to always return 429
-        with patch.object(client, 'get_meta_info') as mock_method:
-            mock_method.side_effect = ClientError(429, None, 'Rate limited', None, {})
+        with patch.object(client, "get_meta_info") as mock_method:
+            mock_method.side_effect = ClientError(429, None, "Rate limited", None, {})
 
             with pytest.raises(ClientError):
                 await handler.execute_with_retry(
-                    client.get_meta_info,
-                    test_name="exhaustion_test"
+                    client.get_meta_info, test_name="exhaustion_test"
                 )
 
             # Should be called max_retries + 1 times
@@ -185,17 +179,18 @@ class TestRealAPIWithRateHandling:
             try:
                 # Test real API calls with proper spacing
                 meta_info = await session.call_api(
-                    client.get_meta_info,
-                    test_name="real_meta_info"
+                    client.get_meta_info, test_name="real_meta_info"
                 )
                 assert meta_info is not None
-                print(f"✅ Meta info retrieved: {len(meta_info.get('universe', []))} assets")
+                print(
+                    f"✅ Meta info retrieved: {len(meta_info.get('universe', []))} assets"
+                )
 
                 # Wait between calls and try another
                 user_state = await session.call_api(
                     client.get_user_state,
                     "0x0000000000000000000000000000000000000000",
-                    test_name="real_user_state"
+                    test_name="real_user_state",
                 )
                 assert user_state is not None
                 print("✅ User state retrieved successfully")
