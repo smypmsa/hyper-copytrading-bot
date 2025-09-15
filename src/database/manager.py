@@ -17,6 +17,14 @@ class DatabaseError(Exception):
     pass
 
 
+class ConstraintViolationError(DatabaseError):
+    """Database constraint violation error"""
+    def __init__(self, message: str, constraint_type: str = None, field: str = None):
+        super().__init__(message)
+        self.constraint_type = constraint_type
+        self.field = field
+
+
 class DatabaseManager:
     """
     Real SQLite database manager with full CRUD operations and encryption support.
@@ -45,6 +53,148 @@ class DatabaseManager:
         except Exception as e:
             logger.error("Database initialization failed", error=str(e))
             raise DatabaseError(f"Failed to initialize database: {str(e)}")
+
+    def _validate_copy_ratio(self, copy_ratio: float) -> None:
+        """Validate copy ratio constraint"""
+        if not isinstance(copy_ratio, (int, float)):
+            raise ConstraintViolationError(
+                f"Copy ratio must be a number, got {type(copy_ratio).__name__}",
+                constraint_type="TYPE_ERROR",
+                field="copy_ratio"
+            )
+
+        if copy_ratio <= 0 or copy_ratio > 1:
+            raise ConstraintViolationError(
+                f"Copy ratio must be between 0 and 1, got {copy_ratio}",
+                constraint_type="CHECK_CONSTRAINT",
+                field="copy_ratio"
+            )
+
+    def _validate_trade_side(self, side: str) -> None:
+        """Validate trade side constraint"""
+        if not isinstance(side, str):
+            raise ConstraintViolationError(
+                f"Trade side must be a string, got {type(side).__name__}",
+                constraint_type="TYPE_ERROR",
+                field="side"
+            )
+
+        if side not in ('B', 'A'):
+            raise ConstraintViolationError(
+                f"Trade side must be 'B' (buy) or 'A' (sell), got '{side}'",
+                constraint_type="CHECK_CONSTRAINT",
+                field="side"
+            )
+
+    def _validate_trade_status(self, status: str) -> None:
+        """Validate trade status constraint"""
+        valid_statuses = ('pending', 'filled', 'cancelled', 'failed')
+
+        if not isinstance(status, str):
+            raise ConstraintViolationError(
+                f"Trade status must be a string, got {type(status).__name__}",
+                constraint_type="TYPE_ERROR",
+                field="status"
+            )
+
+        if status not in valid_statuses:
+            raise ConstraintViolationError(
+                f"Trade status must be one of {valid_statuses}, got '{status}'",
+                constraint_type="CHECK_CONSTRAINT",
+                field="status"
+            )
+
+    def _validate_risk_level(self, risk_level: str) -> None:
+        """Validate risk level constraint"""
+        valid_levels = ('low', 'medium', 'high')
+
+        if not isinstance(risk_level, str):
+            raise ConstraintViolationError(
+                f"Risk level must be a string, got {type(risk_level).__name__}",
+                constraint_type="TYPE_ERROR",
+                field="risk_level"
+            )
+
+        if risk_level not in valid_levels:
+            raise ConstraintViolationError(
+                f"Risk level must be one of {valid_levels}, got '{risk_level}'",
+                constraint_type="CHECK_CONSTRAINT",
+                field="risk_level"
+            )
+
+    async def _handle_constraint_error(self, error: Exception, operation: str) -> None:
+        """Handle constraint violation errors with better error messages"""
+        error_str = str(error).lower()
+
+        # Check for specific constraint violations
+        if "check constraint failed" in error_str:
+            if "copy_ratio" in error_str:
+                raise ConstraintViolationError(
+                    "Copy ratio must be between 0 and 1 (exclusive of 0, inclusive of 1)",
+                    constraint_type="CHECK_CONSTRAINT",
+                    field="copy_ratio"
+                )
+            elif "side" in error_str:
+                raise ConstraintViolationError(
+                    "Trade side must be 'B' for buy or 'A' for sell",
+                    constraint_type="CHECK_CONSTRAINT",
+                    field="side"
+                )
+            elif "status" in error_str:
+                raise ConstraintViolationError(
+                    "Trade status must be 'pending', 'filled', 'cancelled', or 'failed'",
+                    constraint_type="CHECK_CONSTRAINT",
+                    field="status"
+                )
+            elif "risk_level" in error_str:
+                raise ConstraintViolationError(
+                    "Risk level must be 'low', 'medium', or 'high'",
+                    constraint_type="CHECK_CONSTRAINT",
+                    field="risk_level"
+                )
+            else:
+                raise ConstraintViolationError(
+                    f"Database constraint violation during {operation}: {str(error)}",
+                    constraint_type="CHECK_CONSTRAINT"
+                )
+        elif "unique constraint failed" in error_str:
+            raise ConstraintViolationError(
+                f"Duplicate entry: this combination already exists",
+                constraint_type="UNIQUE_CONSTRAINT"
+            )
+        elif "foreign key constraint failed" in error_str:
+            raise ConstraintViolationError(
+                f"Referenced record does not exist",
+                constraint_type="FOREIGN_KEY_CONSTRAINT"
+            )
+        else:
+            # Re-raise as generic database error
+            raise DatabaseError(f"Database error during {operation}: {str(error)}")
+
+    async def execute_query(self, query: str, params: tuple = None) -> List[Dict[str, Any]]:
+        """Execute query with constraint error handling"""
+        try:
+            if not self.connection:
+                raise DatabaseError("Database not initialized")
+
+            cursor = await self.connection.execute(query, params or ())
+
+            # For SELECT queries, fetch and return results
+            if query.strip().upper().startswith('SELECT'):
+                rows = await cursor.fetchall()
+                # Convert to list of dictionaries
+                if rows:
+                    columns = [description[0] for description in cursor.description]
+                    return [dict(zip(columns, row)) for row in rows]
+                return []
+
+            # For other queries, commit and return affected rows info
+            await self.connection.commit()
+            return [{"affected_rows": cursor.rowcount}]
+
+        except Exception as e:
+            await self._handle_constraint_error(e, "query execution")
+            raise
 
     async def create_user(self, telegram_id: int, username: str, wallet_address: str,
                          api_key: str, secret_key: str) -> bool:
@@ -272,6 +422,9 @@ class DatabaseManager:
     async def create_subscription(self, telegram_id: int, leader_address: str, copy_ratio: float) -> bool:
         """Create subscription to leader"""
         try:
+            # Validate copy ratio before database insertion
+            self._validate_copy_ratio(copy_ratio)
+
             await self.connection.execute(
                 """
                 INSERT OR REPLACE INTO subscriptions
@@ -284,9 +437,12 @@ class DatabaseManager:
             logger.info("Subscription created", telegram_id=telegram_id, leader=leader_address, ratio=copy_ratio)
             return True
 
+        except (ConstraintViolationError, DatabaseError):
+            # Re-raise validation and database errors as-is
+            raise
         except Exception as e:
             logger.error("Subscription creation failed", telegram_id=telegram_id, error=str(e))
-            raise DatabaseError(f"Failed to create subscription: {str(e)}")
+            await self._handle_constraint_error(e, "subscription creation")
 
     async def get_user_subscriptions(self, telegram_id: int) -> List[Dict[str, Any]]:
         """Get all subscriptions for a user"""
@@ -340,6 +496,9 @@ class DatabaseManager:
                           side: str, size: str, price: str, order_id: int = None) -> int:
         """Record a trade execution"""
         try:
+            # Validate trade side before database insertion
+            self._validate_trade_side(side)
+
             cursor = await self.connection.execute(
                 """
                 INSERT INTO trades (telegram_id, leader_address, symbol, side, size, price, order_id, timestamp)
@@ -353,13 +512,19 @@ class DatabaseManager:
             logger.info("Trade recorded", trade_id=trade_id, symbol=symbol, side=side, size=size)
             return trade_id
 
+        except (ConstraintViolationError, DatabaseError):
+            # Re-raise validation and database errors as-is
+            raise
         except Exception as e:
             logger.error("Trade recording failed", telegram_id=telegram_id, error=str(e))
-            raise DatabaseError(f"Failed to record trade: {str(e)}")
+            await self._handle_constraint_error(e, "trade recording")
 
     async def update_trade_status(self, trade_id: int, status: str, execution_time_ms: int = None, fees: str = None) -> bool:
         """Update trade status and execution details"""
         try:
+            # Validate trade status before database update
+            self._validate_trade_status(status)
+
             await self.connection.execute(
                 """
                 UPDATE trades
@@ -372,9 +537,12 @@ class DatabaseManager:
             logger.info("Trade status updated", trade_id=trade_id, status=status)
             return True
 
+        except (ConstraintViolationError, DatabaseError):
+            # Re-raise validation and database errors as-is
+            raise
         except Exception as e:
             logger.error("Trade status update failed", trade_id=trade_id, error=str(e))
-            raise DatabaseError(f"Failed to update trade status: {str(e)}")
+            await self._handle_constraint_error(e, "trade status update")
 
     async def get_user_settings(self, telegram_id: int) -> Dict[str, Any]:
         """Get user settings"""
@@ -414,6 +582,11 @@ class DatabaseManager:
     async def update_user_settings(self, telegram_id: int, settings: Dict[str, Any]) -> bool:
         """Update user settings"""
         try:
+            # Validate risk level if provided
+            risk_level = settings.get("risk_level")
+            if risk_level is not None:
+                self._validate_risk_level(risk_level)
+
             await self.connection.execute(
                 """
                 UPDATE user_settings
@@ -435,9 +608,12 @@ class DatabaseManager:
             logger.info("User settings updated", telegram_id=telegram_id)
             return True
 
+        except (ConstraintViolationError, DatabaseError):
+            # Re-raise validation and database errors as-is
+            raise
         except Exception as e:
             logger.error("Update user settings failed", telegram_id=telegram_id, error=str(e))
-            raise DatabaseError(f"Failed to update user settings: {str(e)}")
+            await self._handle_constraint_error(e, "user settings update")
 
     async def get_database_stats(self) -> Dict[str, Any]:
         """Get database statistics"""

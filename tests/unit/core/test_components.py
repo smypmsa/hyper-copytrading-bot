@@ -1,8 +1,8 @@
 """
 Basic tests for component loading and initialization.
 """
+
 import pytest
-import asyncio
 import os
 from src.api.hyperliquid_client import HyperliquidClient
 from src.trading.websocket_manager import WebSocketManager
@@ -45,7 +45,7 @@ class TestComponentLoading:
     def test_database_manager_init(self):
         """Test DatabaseManager initialization"""
         # Set encryption key for testing
-        os.environ['ENCRYPTION_KEY'] = 'dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n'
+        os.environ["ENCRYPTION_KEY"] = "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n"
 
         db = DatabaseManager()
         assert db.db_path == "hyperliquid_bot.db"
@@ -73,8 +73,10 @@ class TestAsyncComponents:
         """Test HyperliquidClient async methods"""
         client = HyperliquidClient(testnet=True)
 
-        # Test user state with dummy data
-        user_state = await client.get_user_state("dummy_address")
+        # Test user state with valid address format
+        user_state = await client.get_user_state(
+            "0x0000000000000000000000000000000000000000"
+        )
         assert "assetPositions" in user_state
         assert "crossMarginSummary" in user_state
 

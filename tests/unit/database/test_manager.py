@@ -1,15 +1,14 @@
 """
 Unit tests for DatabaseManager
 """
+
 import pytest
 import asyncio
 import os
 import tempfile
-from unittest.mock import patch, MagicMock
 from datetime import datetime
 
 from src.database.manager import DatabaseManager
-from src.database.encryption import EncryptionManager
 
 
 class TestDatabaseManager:
@@ -19,11 +18,11 @@ class TestDatabaseManager:
     async def temp_db_manager(self):
         """Create a DatabaseManager with temporary database"""
         # Create temporary database file
-        temp_db = tempfile.NamedTemporaryFile(suffix='.db', delete=False)
+        temp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         temp_db.close()
 
         # Set encryption key for testing
-        os.environ['ENCRYPTION_KEY'] = 'dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n'
+        os.environ["ENCRYPTION_KEY"] = "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n"
 
         db_manager = DatabaseManager(temp_db.name)
         await db_manager.initialize()
@@ -38,7 +37,7 @@ class TestDatabaseManager:
     def db_manager_no_init(self):
         """Create a DatabaseManager without initialization"""
         # Set encryption key for testing
-        os.environ['ENCRYPTION_KEY'] = 'dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n'
+        os.environ["ENCRYPTION_KEY"] = "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n"
         return DatabaseManager()
 
     def test_init(self, db_manager_no_init):
@@ -49,7 +48,7 @@ class TestDatabaseManager:
 
     def test_init_custom_path(self):
         """Test DatabaseManager initialization with custom path"""
-        os.environ['ENCRYPTION_KEY'] = 'dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n'
+        os.environ["ENCRYPTION_KEY"] = "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n"
         db_manager = DatabaseManager("custom.db")
         assert db_manager.db_path == "custom.db"
 
@@ -65,8 +64,13 @@ class TestDatabaseManager:
         )
         tables = [row[0] for row in await cursor.fetchall()]
 
-        expected_tables = ['users', 'leaders', 'subscriptions',
-                          'trades', 'user_settings']
+        expected_tables = [
+            "users",
+            "leaders",
+            "subscriptions",
+            "trades",
+            "user_settings",
+        ]
 
         for table in expected_tables:
             assert table in tables
@@ -79,7 +83,7 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
 
         assert result is True
@@ -87,9 +91,9 @@ class TestDatabaseManager:
         # Verify user was created
         user = await temp_db_manager.get_user_by_telegram_id(12345)
         assert user is not None
-        assert user['telegram_id'] == 12345
-        assert user['username'] == "testuser"
-        assert user['wallet_address'] == "0x1234567890abcdef"
+        assert user["telegram_id"] == 12345
+        assert user["username"] == "testuser"
+        assert user["wallet_address"] == "0x1234567890abcdef"
 
     @pytest.mark.asyncio
     async def test_create_user_duplicate(self, temp_db_manager):
@@ -100,7 +104,7 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
 
         # Try to create duplicate
@@ -109,7 +113,7 @@ class TestDatabaseManager:
             username="testuser2",
             wallet_address="0xabcdef1234567890",
             api_key="test_api_key_2",
-            secret_key="test_secret_key_2"
+            secret_key="test_secret_key_2",
         )
 
         assert result is False
@@ -129,14 +133,12 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="old_api_key",
-            secret_key="old_secret_key"
+            secret_key="old_secret_key",
         )
 
         # Update API keys
         result = await temp_db_manager.update_user_api_keys(
-            telegram_id=12345,
-            api_key="new_api_key",
-            secret_key="new_secret_key"
+            telegram_id=12345, api_key="new_api_key", secret_key="new_secret_key"
         )
 
         assert result is True
@@ -149,9 +151,7 @@ class TestDatabaseManager:
     async def test_update_user_api_keys_not_found(self, temp_db_manager):
         """Test updating API keys for non-existent user"""
         result = await temp_db_manager.update_user_api_keys(
-            telegram_id=99999,
-            api_key="new_api_key",
-            secret_key="new_secret_key"
+            telegram_id=99999, api_key="new_api_key", secret_key="new_secret_key"
         )
 
         assert result is False
@@ -165,13 +165,12 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
 
         # Add leader subscription
         result = await temp_db_manager.add_leader_subscription(
-            user_id=12345,
-            leader_address="0xleaderaddress"
+            user_id=12345, leader_address="0xleaderaddress"
         )
 
         assert result is True
@@ -185,19 +184,17 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
 
         # Add leader subscription
         await temp_db_manager.add_leader_subscription(
-            user_id=12345,
-            leader_address="0xleaderaddress"
+            user_id=12345, leader_address="0xleaderaddress"
         )
 
         # Try to add duplicate
         result = await temp_db_manager.add_leader_subscription(
-            user_id=12345,
-            leader_address="0xleaderaddress"
+            user_id=12345, leader_address="0xleaderaddress"
         )
 
         assert result is True  # INSERT OR REPLACE should succeed
@@ -211,18 +208,16 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
 
         await temp_db_manager.add_leader_subscription(
-            user_id=12345,
-            leader_address="0xleaderaddress"
+            user_id=12345, leader_address="0xleaderaddress"
         )
 
         # Remove subscription
         result = await temp_db_manager.remove_leader_subscription(
-            user_id=12345,
-            leader_address="0xleaderaddress"
+            user_id=12345, leader_address="0xleaderaddress"
         )
 
         assert result is True
@@ -231,8 +226,7 @@ class TestDatabaseManager:
     async def test_remove_leader_subscription_not_found(self, temp_db_manager):
         """Test removing non-existent leader subscription"""
         result = await temp_db_manager.remove_leader_subscription(
-            user_id=99999,
-            leader_address="0xnonexistent"
+            user_id=99999, leader_address="0xnonexistent"
         )
 
         assert result is False
@@ -247,19 +241,23 @@ class TestDatabaseManager:
                 username=f"testuser{i}",
                 wallet_address=f"0x{i:040x}",
                 api_key=f"test_api_key_{i}",
-                secret_key=f"test_secret_key_{i}"
+                secret_key=f"test_secret_key_{i}",
             )
 
             await temp_db_manager.add_leader_subscription(
-                user_id=10000 + i,
-                leader_address="0xleaderaddress"
+                user_id=10000 + i, leader_address="0xleaderaddress"
             )
 
         # Get followers
         followers = await temp_db_manager.get_leader_followers("0xleaderaddress")
 
         assert len(followers) == 3
-        assert all('user_id' in follower and 'copy_ratio' in follower and 'wallet_address' in follower for follower in followers)
+        assert all(
+            "user_id" in follower
+            and "copy_ratio" in follower
+            and "wallet_address" in follower
+            for follower in followers
+        )
 
     @pytest.mark.asyncio
     async def test_get_leader_followers_none(self, temp_db_manager):
@@ -276,7 +274,7 @@ class TestDatabaseManager:
             username="testuser1",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key_1",
-            secret_key="test_secret_key_1"
+            secret_key="test_secret_key_1",
         )
 
         await temp_db_manager.create_user(
@@ -284,7 +282,7 @@ class TestDatabaseManager:
             username="testuser2",
             wallet_address="0xabcdef1234567890",
             api_key="test_api_key_2",
-            secret_key="test_secret_key_2"
+            secret_key="test_secret_key_2",
         )
 
         # Add subscriptions to different leaders
@@ -306,21 +304,16 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
         await temp_db_manager.create_leader("0xleaderaddress", "Test Leader")
 
-        original_trade = {
-            "coin": "BTC",
-            "side": "B",
-            "sz": "1.0",
-            "px": "50000"
-        }
+        original_trade = {"coin": "BTC", "side": "B", "sz": "1.0", "px": "50000"}
 
         executed_trade = {
             "status": "success",
             "order_id": "12345",
-            "executed_size": "0.1"
+            "executed_size": "0.1",
         }
 
         result = await temp_db_manager.log_copy_trade(
@@ -328,7 +321,7 @@ class TestDatabaseManager:
             leader_address="0xleaderaddress",
             original_trade=original_trade,
             executed_trade=executed_trade,
-            status="filled"
+            status="filled",
         )
 
         assert result is True
@@ -341,15 +334,20 @@ class TestDatabaseManager:
             await temp_db_manager.log_copy_trade(
                 user_id=12345,
                 leader_address="0xleaderaddress",
-                original_trade={"coin": "BTC", "side": "B", "sz": f"{i+1}.0", "px": "50000"},
+                original_trade={
+                    "coin": "BTC",
+                    "side": "B",
+                    "sz": f"{i + 1}.0",
+                    "px": "50000",
+                },
                 executed_trade={"status": "success", "order_id": f"order_{i}"},
-                status="success"
+                status="success",
             )
 
         trades = await temp_db_manager.get_user_trades(12345, limit=10)
 
         assert len(trades) == 3
-        assert all(trade['user_id'] == 12345 for trade in trades)
+        assert all(trade["user_id"] == 12345 for trade in trades)
 
     @pytest.mark.asyncio
     async def test_cleanup_old_trades(self, temp_db_manager):
@@ -360,7 +358,7 @@ class TestDatabaseManager:
             leader_address="0xleaderaddress",
             original_trade={"coin": "BTC", "side": "B", "sz": "1.0", "px": "50000"},
             executed_trade={"status": "success", "order_id": "123"},
-            status="success"
+            status="success",
         )
 
         # Clean up trades older than now (should delete the trade)
@@ -391,7 +389,7 @@ class TestDatabaseManager:
             username="testuser",
             wallet_address="0x1234567890abcdef",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
 
         # Get decrypted keys
@@ -412,7 +410,7 @@ class TestDatabaseManager:
     async def test_database_error_handling(self):
         """Test database error handling"""
         # Test with invalid database path
-        os.environ['ENCRYPTION_KEY'] = 'dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n'
+        os.environ["ENCRYPTION_KEY"] = "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n"
         db_manager = DatabaseManager("/invalid/path/test.db")
 
         with pytest.raises(Exception):
@@ -430,7 +428,7 @@ class TestDatabaseManager:
                     username=f"concurrent_user_{i}",
                     wallet_address=f"0x{i:040x}",
                     api_key=f"api_key_{i}",
-                    secret_key=f"secret_key_{i}"
+                    secret_key=f"secret_key_{i}",
                 )
             )
 
@@ -443,4 +441,4 @@ class TestDatabaseManager:
         for i in range(5):
             user = await temp_db_manager.get_user_by_telegram_id(20000 + i)
             assert user is not None
-            assert user['username'] == f"concurrent_user_{i}"
+            assert user["username"] == f"concurrent_user_{i}"

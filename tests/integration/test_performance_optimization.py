@@ -1,6 +1,7 @@
 """
 Test comprehensive performance optimization and caching system.
 """
+
 import asyncio
 import time
 from src.core.cache_manager import CacheManager, MemoryCacheBackend
@@ -9,9 +10,12 @@ from src.core.performance_optimizer import (
     PerformanceOptimizer,
     ConnectionPoolManager,
     QueryOptimizer,
-    BatchProcessor
+    BatchProcessor,
 )
-from src.core.optimized_clients import OptimizedDatabaseManager, OptimizedHyperliquidClient
+from src.core.optimized_clients import (
+    OptimizedDatabaseManager,
+    OptimizedHyperliquidClient,
+)
 
 
 async def test_cache_manager():
@@ -26,9 +30,13 @@ async def test_cache_manager():
     print("1️⃣ Testing basic cache operations...")
 
     # Test set/get
-    await cache_manager.set("test_key", {"data": "test_value", "timestamp": time.time()})
+    await cache_manager.set(
+        "test_key", {"data": "test_value", "timestamp": time.time()}
+    )
     value = await cache_manager.get("test_key")
-    print(f"   Cache set/get: {'✅ PASSED' if value and value['data'] == 'test_value' else '❌ FAILED'}")
+    print(
+        f"   Cache set/get: {'✅ PASSED' if value and value['data'] == 'test_value' else '❌ FAILED'}"
+    )
 
     # Test get_or_set with factory function
     async def expensive_computation():
@@ -36,16 +44,22 @@ async def test_cache_manager():
         return {"computed": True, "value": 42}
 
     start_time = time.time()
-    result1 = await cache_manager.get_or_set("computed_key", expensive_computation, ttl=30)
+    result1 = await cache_manager.get_or_set(
+        "computed_key", expensive_computation, ttl=30
+    )
     first_duration = time.time() - start_time
 
     start_time = time.time()
-    result2 = await cache_manager.get_or_set("computed_key", expensive_computation, ttl=30)
+    result2 = await cache_manager.get_or_set(
+        "computed_key", expensive_computation, ttl=30
+    )
     second_duration = time.time() - start_time
 
     cache_hit = second_duration < first_duration / 2  # Should be much faster
     print(f"   Cache factory function: {'✅ PASSED' if cache_hit else '❌ FAILED'}")
-    print(f"     First call: {first_duration*1000:.1f}ms, Second call: {second_duration*1000:.1f}ms")
+    print(
+        f"     First call: {first_duration * 1000:.1f}ms, Second call: {second_duration * 1000:.1f}ms"
+    )
 
     print("2️⃣ Testing cache patterns...")
 
@@ -92,14 +106,14 @@ async def test_performance_tracking():
     print("2️⃣ Analyzing performance metrics...")
 
     stats = tracker.get_stats("test_operation")
-    print(f"   Test Operation Stats:")
+    print("   Test Operation Stats:")
     print(f"     Count: {stats['count']}")
     print(f"     Success Rate: {stats['success_rate']:.1%}")
     print(f"     Avg Time: {stats['avg_time_ms']:.1f}ms")
     print(f"     P95 Time: {stats['p95_time_ms']:.1f}ms")
 
     sync_stats = tracker.get_stats("sync_operation")
-    print(f"   Sync Operation Stats:")
+    print("   Sync Operation Stats:")
     print(f"     Count: {sync_stats['count']}")
     print(f"     Avg Time: {sync_stats['avg_time_ms']:.1f}ms")
 
@@ -231,7 +245,9 @@ async def test_optimized_clients():
 
     cache_speedup = first_call_time / max(second_call_time, 0.001)
     print(f"   Database caching speedup: {cache_speedup:.1f}x")
-    print(f"   First call: {first_call_time*1000:.1f}ms, Second call: {second_call_time*1000:.1f}ms")
+    print(
+        f"   First call: {first_call_time * 1000:.1f}ms, Second call: {second_call_time * 1000:.1f}ms"
+    )
 
     db_cache_success = cache_speedup > 5  # Should be at least 5x faster
     print(f"   Database caching: {'✅ PASSED' if db_cache_success else '❌ FAILED'}")
@@ -251,7 +267,9 @@ async def test_optimized_clients():
 
     api_speedup = first_api_time / max(second_api_time, 0.001)
     print(f"   API caching speedup: {api_speedup:.1f}x")
-    print(f"   First call: {first_api_time*1000:.1f}ms, Second call: {second_api_time*1000:.1f}ms")
+    print(
+        f"   First call: {first_api_time * 1000:.1f}ms, Second call: {second_api_time * 1000:.1f}ms"
+    )
 
     api_cache_success = api_speedup > 5
     print(f"   API caching: {'✅ PASSED' if api_cache_success else '❌ FAILED'}")
@@ -264,8 +282,8 @@ async def test_optimized_clients():
     batch_data = await optimized_client.batch_get_market_data(coins)
     batch_time = time.time() - batch_start
 
-    print(f"   Batch market data: {len(batch_data)} coins in {batch_time*1000:.1f}ms")
-    print(f"   Average per coin: {(batch_time/len(coins))*1000:.1f}ms")
+    print(f"   Batch market data: {len(batch_data)} coins in {batch_time * 1000:.1f}ms")
+    print(f"   Average per coin: {(batch_time / len(coins)) * 1000:.1f}ms")
 
     batch_success = len(batch_data) == len(coins) and all(batch_data.values())
     print(f"   Batch operations: {'✅ PASSED' if batch_success else '❌ FAILED'}")
@@ -297,7 +315,7 @@ async def test_connection_pooling():
         max_connections=20,
         max_connections_per_host=5,
         connect_timeout=5,
-        read_timeout=10
+        read_timeout=10,
     )
 
     print("2️⃣ Testing connection reuse...")
@@ -315,14 +333,18 @@ async def test_connection_pooling():
 
         total_time = time.time() - start_time
         print(f"   3 requests completed in {total_time:.2f}s")
-        print(f"   All responses successful: {'✅ YES' if all(r == 200 for r in responses) else '❌ NO'}")
+        print(
+            f"   All responses successful: {'✅ YES' if all(r == 200 for r in responses) else '❌ NO'}"
+        )
 
         await pool_manager.close_all_pools()
 
         pool_success = len(responses) == 3 and all(r == 200 for r in responses)
 
     except Exception as e:
-        print(f"   ⚠️ Connection pool test skipped (network required): {type(e).__name__}")
+        print(
+            f"   ⚠️ Connection pool test skipped (network required): {type(e).__name__}"
+        )
         pool_success = True  # Don't fail test due to network issues
 
     print(f"   Connection pooling: {'✅ PASSED' if pool_success else '❌ FAILED'}")
@@ -355,7 +377,7 @@ async def test_query_optimization():
     print(f"   Slow queries detected: {len(slow_queries)}")
 
     for query_info in slow_queries[:2]:  # Show first 2
-        query = query_info['query']
+        query = query_info["query"]
         suggestions = query_optimizer.suggest_optimizations(query)
         print(f"   Query: {query[:50]}...")
         print(f"   Avg time: {query_info['avg_time_ms']:.1f}ms")
@@ -426,6 +448,7 @@ async def main():
     except Exception as e:
         print(f"\n❌ Performance test suite failed: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 

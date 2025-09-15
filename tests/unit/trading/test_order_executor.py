@@ -1,10 +1,11 @@
 """
 Unit tests for OrderExecutor
 """
+
 import pytest
 import asyncio
-from unittest.mock import AsyncMock, patch, MagicMock
-from datetime import datetime, timedelta
+from unittest.mock import AsyncMock
+from datetime import datetime
 
 from src.trading.order_executor import OrderExecutor
 from src.api.hyperliquid_client import HyperliquidClient
@@ -43,18 +44,11 @@ class TestOrderExecutor:
     @pytest.mark.asyncio
     async def test_execute_single_order_success(self, executor, mock_client):
         """Test successful single order execution"""
-        order_data = {
-            "coin": "BTC",
-            "side": "B",
-            "sz": "0.1",
-            "px": "50000"
-        }
+        order_data = {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000"}
 
         expected_response = {
             "status": "ok",
-            "data": {
-                "statuses": [{"status": "success", "orderId": "12345"}]
-            }
+            "data": {"statuses": [{"status": "success", "orderId": "12345"}]},
         }
 
         mock_client.place_order.return_value = expected_response
@@ -75,18 +69,13 @@ class TestOrderExecutor:
     @pytest.mark.asyncio
     async def test_execute_single_order_api_failure(self, executor, mock_client):
         """Test single order execution with API failure"""
-        order_data = {
-            "coin": "BTC",
-            "side": "B",
-            "sz": "0.1",
-            "px": "50000"
-        }
+        order_data = {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000"}
 
         expected_response = {
             "status": "error",
             "data": {
                 "statuses": [{"status": "failed", "error": "Insufficient balance"}]
-            }
+            },
         }
 
         mock_client.place_order.return_value = expected_response
@@ -104,12 +93,7 @@ class TestOrderExecutor:
     @pytest.mark.asyncio
     async def test_execute_single_order_exception(self, executor, mock_client):
         """Test single order execution with exception"""
-        order_data = {
-            "coin": "BTC",
-            "side": "B",
-            "sz": "0.1",
-            "px": "50000"
-        }
+        order_data = {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000"}
 
         mock_client.place_order.side_effect = Exception("Network error")
 
@@ -127,31 +111,41 @@ class TestOrderExecutor:
         """Test successful batch trade execution"""
         batch_trades = [
             {
-                'original_trade': {'coin': 'BTC', 'side': 'B', 'sz': '1.0', 'px': '50000'},
-                'copy_ratio': 0.1,
-                'follower_address': '0x1111',
-                'risk_limits': {'max_position_size': '10.0', 'allowed_assets': ['BTC']},
-                'user_id': 123
+                "original_trade": {
+                    "coin": "BTC",
+                    "side": "B",
+                    "sz": "1.0",
+                    "px": "50000",
+                },
+                "copy_ratio": 0.1,
+                "follower_address": "0x1111",
+                "risk_limits": {"max_position_size": "10.0", "allowed_assets": ["BTC"]},
+                "user_id": 123,
             },
             {
-                'original_trade': {'coin': 'ETH', 'side': 'S', 'sz': '5.0', 'px': '3000'},
-                'copy_ratio': 0.2,
-                'follower_address': '0x2222',
-                'risk_limits': {'max_position_size': '10.0', 'allowed_assets': ['ETH']},
-                'user_id': 456
-            }
+                "original_trade": {
+                    "coin": "ETH",
+                    "side": "S",
+                    "sz": "5.0",
+                    "px": "3000",
+                },
+                "copy_ratio": 0.2,
+                "follower_address": "0x2222",
+                "risk_limits": {"max_position_size": "10.0", "allowed_assets": ["ETH"]},
+                "user_id": 456,
+            },
         ]
 
         # Mock successful responses for both orders
         mock_client.place_order.side_effect = [
             {
                 "status": "ok",
-                "data": {"statuses": [{"status": "success", "orderId": "123"}]}
+                "data": {"statuses": [{"status": "success", "orderId": "123"}]},
             },
             {
                 "status": "ok",
-                "data": {"statuses": [{"status": "success", "orderId": "456"}]}
-            }
+                "data": {"statuses": [{"status": "success", "orderId": "456"}]},
+            },
         ]
 
         results = await executor.batch_execute_trades(batch_trades, max_concurrent=2)
@@ -166,11 +160,16 @@ class TestOrderExecutor:
         """Test batch execution with risk management rejection"""
         batch_trades = [
             {
-                'original_trade': {'coin': 'INVALID', 'side': 'B', 'sz': '1.0', 'px': '50000'},
-                'copy_ratio': 0.1,
-                'follower_address': '0x1111',
-                'risk_limits': {'max_position_size': '10.0', 'allowed_assets': ['BTC']},
-                'user_id': 123
+                "original_trade": {
+                    "coin": "INVALID",
+                    "side": "B",
+                    "sz": "1.0",
+                    "px": "50000",
+                },
+                "copy_ratio": 0.1,
+                "follower_address": "0x1111",
+                "risk_limits": {"max_position_size": "10.0", "allowed_assets": ["BTC"]},
+                "user_id": 123,
             }
         ]
 
@@ -199,12 +198,12 @@ class TestOrderExecutor:
 
         result = executor._calculate_copy_size(original_size, copy_ratio)
         # Should be rounded appropriately
-        assert len(result.split('.')[1]) <= 8  # Max 8 decimal places
+        assert len(result.split(".")[1]) <= 8  # Max 8 decimal places
 
     def test_validate_trade_valid_asset(self, executor):
         """Test trade validation with valid asset"""
-        trade = {'coin': 'BTC', 'side': 'B', 'sz': '1.0', 'px': '50000'}
-        risk_limits = {'allowed_assets': ['BTC', 'ETH'], 'max_position_size': '10.0'}
+        trade = {"coin": "BTC", "side": "B", "sz": "1.0", "px": "50000"}
+        risk_limits = {"allowed_assets": ["BTC", "ETH"], "max_position_size": "10.0"}
 
         is_valid, error = executor._validate_trade(trade, risk_limits)
         assert is_valid is True
@@ -212,8 +211,8 @@ class TestOrderExecutor:
 
     def test_validate_trade_invalid_asset(self, executor):
         """Test trade validation with invalid asset"""
-        trade = {'coin': 'DOGE', 'side': 'B', 'sz': '1.0', 'px': '50000'}
-        risk_limits = {'allowed_assets': ['BTC', 'ETH'], 'max_position_size': '10.0'}
+        trade = {"coin": "DOGE", "side": "B", "sz": "1.0", "px": "50000"}
+        risk_limits = {"allowed_assets": ["BTC", "ETH"], "max_position_size": "10.0"}
 
         is_valid, error = executor._validate_trade(trade, risk_limits)
         assert is_valid is False
@@ -221,11 +220,11 @@ class TestOrderExecutor:
 
     def test_validate_trade_blacklisted_asset(self, executor):
         """Test trade validation with blacklisted asset"""
-        trade = {'coin': 'SCAM', 'side': 'B', 'sz': '1.0', 'px': '50000'}
+        trade = {"coin": "SCAM", "side": "B", "sz": "1.0", "px": "50000"}
         risk_limits = {
-            'allowed_assets': ['BTC', 'ETH', 'SCAM'],
-            'blacklisted_assets': ['SCAM'],
-            'max_position_size': '10.0'
+            "allowed_assets": ["BTC", "ETH", "SCAM"],
+            "blacklisted_assets": ["SCAM"],
+            "max_position_size": "10.0",
         }
 
         is_valid, error = executor._validate_trade(trade, risk_limits)
@@ -234,8 +233,8 @@ class TestOrderExecutor:
 
     def test_validate_trade_size_too_large(self, executor):
         """Test trade validation with size too large"""
-        trade = {'coin': 'BTC', 'side': 'B', 'sz': '15.0', 'px': '50000'}
-        risk_limits = {'allowed_assets': ['BTC'], 'max_position_size': '10.0'}
+        trade = {"coin": "BTC", "side": "B", "sz": "15.0", "px": "50000"}
+        risk_limits = {"allowed_assets": ["BTC"], "max_position_size": "10.0"}
 
         is_valid, error = executor._validate_trade(trade, risk_limits)
         assert is_valid is False
@@ -243,8 +242,8 @@ class TestOrderExecutor:
 
     def test_validate_trade_missing_coin(self, executor):
         """Test trade validation with missing coin"""
-        trade = {'side': 'B', 'sz': '1.0', 'px': '50000'}  # Missing coin
-        risk_limits = {'allowed_assets': ['BTC'], 'max_position_size': '10.0'}
+        trade = {"side": "B", "sz": "1.0", "px": "50000"}  # Missing coin
+        risk_limits = {"allowed_assets": ["BTC"], "max_position_size": "10.0"}
 
         is_valid, error = executor._validate_trade(trade, risk_limits)
         assert is_valid is False
@@ -252,8 +251,8 @@ class TestOrderExecutor:
 
     def test_validate_trade_invalid_side(self, executor):
         """Test trade validation with invalid side"""
-        trade = {'coin': 'BTC', 'side': 'INVALID', 'sz': '1.0', 'px': '50000'}
-        risk_limits = {'allowed_assets': ['BTC'], 'max_position_size': '10.0'}
+        trade = {"coin": "BTC", "side": "INVALID", "sz": "1.0", "px": "50000"}
+        risk_limits = {"allowed_assets": ["BTC"], "max_position_size": "10.0"}
 
         is_valid, error = executor._validate_trade(trade, risk_limits)
         assert is_valid is False
@@ -262,16 +261,11 @@ class TestOrderExecutor:
     @pytest.mark.asyncio
     async def test_rate_limiting(self, executor, mock_client):
         """Test rate limiting functionality"""
-        order_data = {
-            "coin": "BTC",
-            "side": "B",
-            "sz": "0.1",
-            "px": "50000"
-        }
+        order_data = {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000"}
 
         mock_client.place_order.return_value = {
             "status": "ok",
-            "data": {"statuses": [{"status": "success", "orderId": "123"}]}
+            "data": {"statuses": [{"status": "success", "orderId": "123"}]},
         }
 
         # Execute multiple orders rapidly
@@ -290,12 +284,14 @@ class TestOrderExecutor:
     def test_get_execution_stats(self, executor):
         """Test getting execution statistics"""
         # Initialize with some fake stats
-        executor.execution_stats.update({
-            "total_orders": 100,
-            "successful_orders": 95,
-            "failed_orders": 5,
-            "total_execution_time_ms": 5000
-        })
+        executor.execution_stats.update(
+            {
+                "total_orders": 100,
+                "successful_orders": 95,
+                "failed_orders": 5,
+                "total_execution_time_ms": 5000,
+            }
+        )
 
         stats = executor.get_execution_stats()
 
@@ -316,40 +312,45 @@ class TestOrderExecutor:
     @pytest.mark.asyncio
     async def test_prepare_copy_order(self, executor):
         """Test preparing copy order from original trade"""
-        original_trade = {
-            'coin': 'BTC',
-            'side': 'B',
-            'sz': '10.0',
-            'px': '50000'
-        }
+        original_trade = {"coin": "BTC", "side": "B", "sz": "10.0", "px": "50000"}
         copy_ratio = 0.1
         follower_address = "0x1234567890abcdef"
 
-        copy_order = executor._prepare_copy_order(original_trade, copy_ratio, follower_address)
+        copy_order = executor._prepare_copy_order(
+            original_trade, copy_ratio, follower_address
+        )
 
-        assert copy_order['coin'] == 'BTC'
-        assert copy_order['side'] == 'B'
-        assert copy_order['sz'] == '1.0'  # 10.0 * 0.1
-        assert copy_order['px'] == '50000'
-        assert copy_order['user'] == follower_address
+        assert copy_order["coin"] == "BTC"
+        assert copy_order["side"] == "B"
+        assert copy_order["sz"] == "1.0"  # 10.0 * 0.1
+        assert copy_order["px"] == "50000"
+        assert copy_order["user"] == follower_address
 
     @pytest.mark.asyncio
     async def test_concurrent_execution_limit(self, executor, mock_client):
         """Test concurrent execution limiting"""
         batch_trades = [
             {
-                'original_trade': {'coin': f'COIN{i}', 'side': 'B', 'sz': '1.0', 'px': '1000'},
-                'copy_ratio': 0.1,
-                'follower_address': f'0x{i:040x}',
-                'risk_limits': {'max_position_size': '10.0', 'allowed_assets': [f'COIN{i}']},
-                'user_id': i
+                "original_trade": {
+                    "coin": f"COIN{i}",
+                    "side": "B",
+                    "sz": "1.0",
+                    "px": "1000",
+                },
+                "copy_ratio": 0.1,
+                "follower_address": f"0x{i:040x}",
+                "risk_limits": {
+                    "max_position_size": "10.0",
+                    "allowed_assets": [f"COIN{i}"],
+                },
+                "user_id": i,
             }
             for i in range(10)  # 10 trades
         ]
 
         mock_client.place_order.return_value = {
             "status": "ok",
-            "data": {"statuses": [{"status": "success", "orderId": "123"}]}
+            "data": {"statuses": [{"status": "success", "orderId": "123"}]},
         }
 
         # Limit to 3 concurrent executions
@@ -364,25 +365,43 @@ class TestOrderExecutor:
         """Test batch execution with some failures"""
         batch_trades = [
             {
-                'original_trade': {'coin': 'BTC', 'side': 'B', 'sz': '1.0', 'px': '50000'},
-                'copy_ratio': 0.1,
-                'follower_address': '0x1111',
-                'risk_limits': {'max_position_size': '10.0', 'allowed_assets': ['BTC']},
-                'user_id': 123
+                "original_trade": {
+                    "coin": "BTC",
+                    "side": "B",
+                    "sz": "1.0",
+                    "px": "50000",
+                },
+                "copy_ratio": 0.1,
+                "follower_address": "0x1111",
+                "risk_limits": {"max_position_size": "10.0", "allowed_assets": ["BTC"]},
+                "user_id": 123,
             },
             {
-                'original_trade': {'coin': 'ETH', 'side': 'S', 'sz': '5.0', 'px': '3000'},
-                'copy_ratio': 0.2,
-                'follower_address': '0x2222',
-                'risk_limits': {'max_position_size': '10.0', 'allowed_assets': ['ETH']},
-                'user_id': 456
-            }
+                "original_trade": {
+                    "coin": "ETH",
+                    "side": "S",
+                    "sz": "5.0",
+                    "px": "3000",
+                },
+                "copy_ratio": 0.2,
+                "follower_address": "0x2222",
+                "risk_limits": {"max_position_size": "10.0", "allowed_assets": ["ETH"]},
+                "user_id": 456,
+            },
         ]
 
         # Mock mixed responses
         mock_client.place_order.side_effect = [
-            {"status": "ok", "data": {"statuses": [{"status": "success", "orderId": "123"}]}},
-            {"status": "error", "data": {"statuses": [{"status": "failed", "error": "Insufficient balance"}]}}
+            {
+                "status": "ok",
+                "data": {"statuses": [{"status": "success", "orderId": "123"}]},
+            },
+            {
+                "status": "error",
+                "data": {
+                    "statuses": [{"status": "failed", "error": "Insufficient balance"}]
+                },
+            },
         ]
 
         results = await executor.batch_execute_trades(batch_trades, max_concurrent=2)

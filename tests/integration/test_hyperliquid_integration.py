@@ -1,9 +1,8 @@
 """
 Test script for real Hyperliquid API integration and WebSocket connectivity.
 """
+
 import asyncio
-import os
-import pytest
 import structlog
 from dotenv import load_dotenv
 from src.api.hyperliquid_client import HyperliquidClient
@@ -17,7 +16,7 @@ structlog.configure(
     processors=[
         structlog.stdlib.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),
-        structlog.processors.JSONRenderer()
+        structlog.processors.JSONRenderer(),
     ],
     logger_factory=structlog.stdlib.LoggerFactory(),
 )
@@ -33,13 +32,13 @@ async def test_hyperliquid_api_connection():
         # Initialize client in testnet mode
         client = HyperliquidClient(testnet=True)
 
-        print(f"✅ Client initialized")
+        print("✅ Client initialized")
         print(f"   Testnet: {client.testnet}")
         print(f"   Base URL: {client.base_url}")
         print(f"   WebSocket URL: {client.ws_url}")
 
         # Test connection
-        print(f"\n🔌 Testing API connection...")
+        print("\n🔌 Testing API connection...")
         connection_ok = await client.test_connection()
 
         if connection_ok:
@@ -49,12 +48,12 @@ async def test_hyperliquid_api_connection():
             return False
 
         # Test meta info
-        print(f"\n📊 Getting meta information...")
+        print("\n📊 Getting meta information...")
         meta = await client.get_meta_info()
 
         if meta and "universe" in meta:
             universe = meta["universe"]
-            print(f"✅ Meta info retrieved")
+            print("✅ Meta info retrieved")
             print(f"   Available assets: {len(universe)}")
 
             # Show first few assets
@@ -66,25 +65,25 @@ async def test_hyperliquid_api_connection():
             return False
 
         # Test market data for ETH
-        print(f"\n💱 Getting market data for ETH...")
+        print("\n💱 Getting market data for ETH...")
         try:
             eth_data = await client.get_market_data("ETH")
-            print(f"✅ ETH market data retrieved")
+            print("✅ ETH market data retrieved")
             print(f"   Mark Price: ${eth_data['markPx']}")
             print(f"   Mid Price: ${eth_data['midPx']}")
         except Exception as e:
             print(f"⚠️  Market data error (may be expected): {e}")
 
         # Test getting user state (will likely fail without valid address, but tests API call)
-        print(f"\n👤 Testing user state call...")
+        print("\n👤 Testing user state call...")
         try:
             dummy_address = "0x0000000000000000000000000000000000000000"
             user_state = await client.get_user_state(dummy_address)
-            print(f"✅ User state call successful (dummy data returned)")
+            print("✅ User state call successful (dummy data returned)")
         except Exception as e:
             print(f"⚠️  User state error (expected for invalid address): {e}")
 
-        print(f"\n🎉 API integration test completed successfully!")
+        print("\n🎉 API integration test completed successfully!")
         return True
 
     except Exception as e:
@@ -95,7 +94,7 @@ async def test_hyperliquid_api_connection():
 
 async def test_websocket_connection():
     """Test WebSocket connection to Hyperliquid"""
-    print(f"\n🔌 Testing WebSocket Integration")
+    print("\n🔌 Testing WebSocket Integration")
 
     try:
         ws_url = "wss://api.hyperliquid-testnet.xyz/ws"
@@ -107,17 +106,17 @@ async def test_websocket_connection():
         events_received = []
 
         def on_fill_event(event):
-            events_received.append(('fill', event))
+            events_received.append(("fill", event))
             print(f"📈 Fill event received: {event.get('type')}")
 
         def on_trade_event(event):
-            events_received.append(('trade', event))
+            events_received.append(("trade", event))
             print(f"📊 Trade event received: {event.get('type')}")
 
         ws_manager.register_event_handler("fill", on_fill_event)
         ws_manager.register_event_handler("trade", on_trade_event)
 
-        print(f"\n🔌 Attempting WebSocket connection...")
+        print("\n🔌 Attempting WebSocket connection...")
 
         # Try to connect
         try:
@@ -134,7 +133,7 @@ async def test_websocket_connection():
             return False
 
         # Test subscription to trades (general market data)
-        print(f"\n📊 Testing trade subscription...")
+        print("\n📊 Testing trade subscription...")
         try:
             await ws_manager.subscribe_to_trades("ETH")
             print("✅ Successfully subscribed to ETH trades")
@@ -148,7 +147,7 @@ async def test_websocket_connection():
 
         # Get final status
         final_status = ws_manager.get_subscription_status()
-        print(f"\n📊 Final WebSocket Status:")
+        print("\n📊 Final WebSocket Status:")
         print(f"   Connected: {final_status['connected']}")
         print(f"   Total subscriptions: {final_status['total_subscriptions']}")
         print(f"   Active subscriptions: {final_status['active_subscriptions']}")
@@ -156,9 +155,9 @@ async def test_websocket_connection():
 
         # Clean disconnect
         await ws_manager.disconnect()
-        print(f"✅ WebSocket disconnected cleanly")
+        print("✅ WebSocket disconnected cleanly")
 
-        print(f"\n🎉 WebSocket integration test completed!")
+        print("\n🎉 WebSocket integration test completed!")
         return True
 
     except Exception as e:
@@ -169,7 +168,7 @@ async def test_websocket_connection():
 
 async def test_leader_monitoring_setup():
     """Test leader monitoring functionality"""
-    print(f"\n👥 Testing Leader Monitoring Setup")
+    print("\n👥 Testing Leader Monitoring Setup")
 
     try:
         ws_url = "wss://api.hyperliquid-testnet.xyz/ws"
@@ -178,7 +177,7 @@ async def test_leader_monitoring_setup():
         # Sample leader addresses (dummy addresses for testing)
         test_leaders = [
             "0x1234567890123456789012345678901234567890",
-            "0xabcdefabcdefabcdefabcdefabcdefabcdefabcdef"
+            "0xabcdefabcdefabcdefabcdefabcdefabcdefabcdef",
         ]
 
         print(f"   Testing with {len(test_leaders)} dummy leader addresses")
@@ -195,17 +194,17 @@ async def test_leader_monitoring_setup():
         for i, leader in enumerate(test_leaders):
             try:
                 await ws_manager.subscribe_to_leader(leader)
-                print(f"✅ Subscribed to leader {i+1}: {leader[:8]}...")
+                print(f"✅ Subscribed to leader {i + 1}: {leader[:8]}...")
             except Exception as e:
                 print(f"⚠️  Leader subscription error: {e}")
 
         # Check subscription status
         status = ws_manager.get_subscription_status()
-        print(f"\n📊 Subscription Status:")
+        print("\n📊 Subscription Status:")
         print(f"   Total subscriptions: {status['total_subscriptions']}")
         print(f"   Active subscriptions: {status['active_subscriptions']}")
 
-        for sub in status['subscriptions']:
+        for sub in status["subscriptions"]:
             print(f"   - {sub['type']}: {sub['address']} ({sub['subscribed_at']})")
 
         # Test unsubscription
@@ -216,11 +215,13 @@ async def test_leader_monitoring_setup():
 
             # Check updated status
             updated_status = ws_manager.get_subscription_status()
-            print(f"   Remaining subscriptions: {updated_status['total_subscriptions']}")
+            print(
+                f"   Remaining subscriptions: {updated_status['total_subscriptions']}"
+            )
 
         # Clean up
         await ws_manager.disconnect()
-        print(f"✅ Leader monitoring test completed")
+        print("✅ Leader monitoring test completed")
 
         return True
 
@@ -232,7 +233,7 @@ async def test_leader_monitoring_setup():
 
 async def test_error_handling_and_reconnect():
     """Test error handling and reconnection logic"""
-    print(f"\n🔧 Testing Error Handling and Reconnection")
+    print("\n🔧 Testing Error Handling and Reconnection")
 
     try:
         # Test with invalid WebSocket URL
@@ -260,7 +261,7 @@ async def test_error_handling_and_reconnect():
         except Exception as e:
             print(f"✅ Error caught for invalid address: {type(e).__name__}")
 
-        print(f"✅ Error handling test completed")
+        print("✅ Error handling test completed")
         return True
 
     except Exception as e:
@@ -277,15 +278,15 @@ async def run_all_integration_tests():
         ("API Connection", test_hyperliquid_api_connection),
         ("WebSocket Connection", test_websocket_connection),
         ("Leader Monitoring", test_leader_monitoring_setup),
-        ("Error Handling", test_error_handling_and_reconnect)
+        ("Error Handling", test_error_handling_and_reconnect),
     ]
 
     results = {}
 
     for test_name, test_func in tests:
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"🧪 Running: {test_name}")
-        print('='*60)
+        print("=" * 60)
 
         try:
             result = await test_func()
@@ -297,9 +298,9 @@ async def run_all_integration_tests():
             print(f"❌ FAILED: {test_name} - {e}")
 
     # Summary
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("📊 TEST SUMMARY")
-    print('='*60)
+    print("=" * 60)
 
     passed = sum(1 for result in results.values() if result)
     total = len(results)

@@ -13,6 +13,20 @@ from hyperliquid.utils import constants
 from eth_account import Account
 import aiohttp
 
+# Import rate limiter components
+try:
+    from ..trading.advanced_rate_limiter import (
+        AdvancedRateLimiter, RateLimitConfig, BackoffStrategy, CircuitBreakerConfig
+    )
+except ImportError:
+    # Fallback for direct execution
+    import sys
+    import os
+    sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'trading'))
+    from advanced_rate_limiter import (
+        AdvancedRateLimiter, RateLimitConfig, BackoffStrategy, CircuitBreakerConfig
+    )
+
 logger = structlog.get_logger()
 
 
@@ -34,7 +48,8 @@ class HyperliquidClient:
     Real Hyperliquid API client using official Python SDK.
     """
 
-    def __init__(self, api_key: str = None, private_key: str = None, testnet: bool = True):
+    def __init__(self, api_key: str = None, private_key: str = None, testnet: bool = True,
+                 enable_rate_limiting: bool = True):
         self.api_key = api_key
         self.private_key = private_key
         self.testnet = testnet
@@ -46,6 +61,30 @@ class HyperliquidClient:
         else:
             self.base_url = constants.MAINNET_API_URL
             self.ws_url = "wss://api.hyperliquid.xyz/ws"
+
+        # Initialize rate limiter
+        if enable_rate_limiting:
+            self.rate_limiter = AdvancedRateLimiter(
+                rate_config=RateLimitConfig(
+                    requests_per_second=8.0,  # Conservative rate limit
+                    burst_size=15,
+                    window_size=60.0
+                ),
+                backoff_strategy=BackoffStrategy(
+                    initial_delay=1.0,
+                    max_delay=30.0,
+                    multiplier=2.0,
+                    jitter=True,
+                    max_retries=3
+                ),
+                circuit_config=CircuitBreakerConfig(
+                    failure_threshold=5,
+                    success_threshold=3,
+                    timeout=60.0
+                )
+            )
+        else:
+            self.rate_limiter = None
 
         # Initialize SDK components
         self.info = Info(base_url=self.base_url, skip_ws=True)
@@ -95,9 +134,16 @@ class HyperliquidClient:
             logger.error("Invalid address format", address=user_address)
             raise ValidationError(f"Invalid Ethereum address format: {user_address}")
 
-        try:
+        async def _api_call():
             # Use the info client to get user state
-            user_state = self.info.user_state(user_address)
+            return self.info.user_state(user_address)
+
+        try:
+            # Execute with rate limiting if enabled
+            if self.rate_limiter:
+                user_state = await self.rate_limiter.execute(_api_call)
+            else:
+                user_state = _api_call()
 
             if not user_state:
                 logger.warning("No user state returned", address=user_address)
@@ -135,9 +181,17 @@ class HyperliquidClient:
             logger.error("Invalid address format", address=user_address)
             raise ValidationError(f"Invalid Ethereum address format: {user_address}")
 
+        async def _api_call():
+            return self.info.open_orders(user_address)
+
         try:
-            open_orders = self.info.open_orders(user_address)
-            logger.info("Open orders retrieved", address=user_address[:8] + "...", count=len(open_orders))
+            # Execute with rate limiting if enabled
+            if self.rate_limiter:
+                open_orders = await self.rate_limiter.execute(_api_call)
+            else:
+                open_orders = _api_call()
+
+            logger.info("Open orders retrieved", address=user_address[:8] + "...", count=len(open_orders or []))
             return open_orders or []
 
         except ValidationError:
@@ -156,14 +210,19 @@ class HyperliquidClient:
         if not self.exchange:
             raise TradingError("Exchange client not initialized - API keys required")
 
-        try:
+        async def _api_call():
             # Convert our order format to Hyperliquid format
             hl_order = self._convert_order_format(order_request)
-
             logger.info("Placing order", order=hl_order)
-
             # Place the order
-            result = self.exchange.order(hl_order)
+            return self.exchange.order(hl_order)
+
+        try:
+            # Execute with rate limiting if enabled (higher weight for trading)
+            if self.rate_limiter:
+                result = await self.rate_limiter.execute(_api_call, weight=3)
+            else:
+                result = _api_call()
 
             if result and result.get("status") == "ok":
                 logger.info("Order placed successfully", result=result)
@@ -182,13 +241,19 @@ class HyperliquidClient:
         if not self.exchange:
             raise TradingError("Exchange client not initialized - API keys required")
 
-        try:
+        async def _api_call():
             cancel_request = {
                 "a": coin,
                 "o": oid
             }
+            return self.exchange.cancel(cancel_request)
 
-            result = self.exchange.cancel(cancel_request)
+        try:
+            # Execute with rate limiting if enabled (higher weight for trading)
+            if self.rate_limiter:
+                result = await self.rate_limiter.execute(_api_call, weight=2)
+            else:
+                result = _api_call()
 
             if result and result.get("status") == "ok":
                 logger.info("Order cancelled", oid=oid, coin=coin)
@@ -311,8 +376,15 @@ class HyperliquidClient:
 
     async def get_meta_info(self) -> Dict[str, Any]:
         """Get meta information about available assets"""
+        async def _api_call():
+            return self.info.meta()
+
         try:
-            meta = self.info.meta()
+            # Execute with rate limiting if enabled
+            if self.rate_limiter:
+                meta = await self.rate_limiter.execute(_api_call)
+            else:
+                meta = _api_call()
             return meta
         except Exception as e:
             logger.error("Failed to get meta info", error=str(e))
@@ -346,7 +418,7 @@ class HyperliquidClient:
 
     def get_client_info(self) -> Dict[str, Any]:
         """Get client configuration info"""
-        return {
+        info = {
             "testnet": self.testnet,
             "base_url": self.base_url,
             "ws_url": self.ws_url,
@@ -354,5 +426,24 @@ class HyperliquidClient:
             "has_private_key": bool(self.private_key),
             "wallet_address": self.wallet.address if self.wallet else None,
             "exchange_initialized": self.exchange is not None,
-            "info_client_ready": self.info is not None
+            "info_client_ready": self.info is not None,
+            "rate_limiting_enabled": self.rate_limiter is not None
         }
+
+        if self.rate_limiter:
+            info["rate_limiter_status"] = self.rate_limiter.get_comprehensive_status()
+
+        return info
+
+    async def get_rate_limiter_health(self) -> Dict[str, Any]:
+        """Get rate limiter health status"""
+        if not self.rate_limiter:
+            return {"enabled": False, "status": "Rate limiting disabled"}
+
+        return await self.rate_limiter.health_check()
+
+    def reset_rate_limiter_stats(self):
+        """Reset rate limiter statistics"""
+        if self.rate_limiter:
+            self.rate_limiter.reset_stats()
+            logger.info("Rate limiter statistics reset")

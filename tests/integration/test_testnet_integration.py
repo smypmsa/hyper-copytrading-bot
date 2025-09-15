@@ -1,11 +1,12 @@
 """
 Comprehensive integration tests with Hyperliquid testnet using real API keys.
 """
+
 import pytest
 import asyncio
 import os
 from decimal import Decimal
-from datetime import datetime, timedelta
+from datetime import datetime
 from dotenv import load_dotenv
 
 from src.api.hyperliquid_client import HyperliquidClient
@@ -24,8 +25,8 @@ class TestTestnetIntegration:
     @pytest.fixture(scope="class")
     def api_credentials(self):
         """Get API credentials from environment"""
-        api_key = os.getenv('HYPERLIQUID_API_KEY')
-        secret_key = os.getenv('HYPERLIQUID_SECRET_KEY')
+        api_key = os.getenv("HYPERLIQUID_API_KEY")
+        secret_key = os.getenv("HYPERLIQUID_SECRET_KEY")
 
         if not api_key or not secret_key:
             pytest.skip("API credentials not available in environment")
@@ -37,9 +38,7 @@ class TestTestnetIntegration:
         """Create authenticated HyperliquidClient"""
         api_key, secret_key = api_credentials
         client = HyperliquidClient(
-            api_key=api_key,
-            private_key=secret_key,
-            testnet=True
+            api_key=api_key, private_key=secret_key, testnet=True
         )
 
         # Verify connection before tests
@@ -51,7 +50,7 @@ class TestTestnetIntegration:
     @pytest.fixture(scope="class")
     async def websocket_manager(self):
         """Create WebSocketManager for testnet"""
-        ws_url = os.getenv('HYPERLIQUID_WS_URL', 'wss://api.hyperliquid-testnet.xyz/ws')
+        ws_url = os.getenv("HYPERLIQUID_WS_URL", "wss://api.hyperliquid-testnet.xyz/ws")
         ws_manager = WebSocketManager(ws_url)
         yield ws_manager
 
@@ -63,11 +62,12 @@ class TestTestnetIntegration:
     async def database_manager(self):
         """Create temporary database for testing"""
         import tempfile
-        temp_db = tempfile.NamedTemporaryFile(suffix='.db', delete=False)
+
+        temp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         temp_db.close()
 
         # Set encryption key
-        os.environ['ENCRYPTION_KEY'] = 'dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n'
+        os.environ["ENCRYPTION_KEY"] = "dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlc19sb25n"
 
         db_manager = DatabaseManager(temp_db.name)
         await db_manager.initialize()
@@ -143,8 +143,9 @@ class TestTestnetIntegration:
         await websocket_manager.connect()
 
         # Test leader address from environment or use dummy
-        leader_address = os.getenv('LEADER_ADDRESS_TO_FOLLOW',
-                                 '0x1234567890123456789012345678901234567890')
+        leader_address = os.getenv(
+            "LEADER_ADDRESS_TO_FOLLOW", "0x1234567890123456789012345678901234567890"
+        )
 
         # Subscribe to leader
         await websocket_manager.subscribe_to_leader(leader_address)
@@ -167,16 +168,21 @@ class TestTestnetIntegration:
 
         # Test valid trade data
         valid_trade = {
-            'original_trade': {'coin': 'BTC', 'side': 'B', 'sz': '0.001', 'px': '30000'},
-            'copy_ratio': 0.1,
-            'follower_address': '0x1234567890123456789012345678901234567890',
-            'risk_limits': {'max_position_size': '10.0', 'allowed_assets': ['BTC']},
-            'user_id': 123
+            "original_trade": {
+                "coin": "BTC",
+                "side": "B",
+                "sz": "0.001",
+                "px": "30000",
+            },
+            "copy_ratio": 0.1,
+            "follower_address": "0x1234567890123456789012345678901234567890",
+            "risk_limits": {"max_position_size": "10.0", "allowed_assets": ["BTC"]},
+            "user_id": 123,
         }
 
         # Test risk validation
-        trade_data = valid_trade['original_trade']
-        risk_limits = valid_trade['risk_limits']
+        trade_data = valid_trade["original_trade"]
+        risk_limits = valid_trade["risk_limits"]
 
         is_valid, error = executor._validate_trade(trade_data, risk_limits)
         assert is_valid is True
@@ -184,9 +190,14 @@ class TestTestnetIntegration:
 
         # Test invalid trade (disallowed asset)
         invalid_trade = valid_trade.copy()
-        invalid_trade['original_trade'] = {'coin': 'SCAM', 'side': 'B', 'sz': '0.001', 'px': '1'}
+        invalid_trade["original_trade"] = {
+            "coin": "SCAM",
+            "side": "B",
+            "sz": "0.001",
+            "px": "1",
+        }
 
-        trade_data = invalid_trade['original_trade']
+        trade_data = invalid_trade["original_trade"]
         is_valid, error = executor._validate_trade(trade_data, risk_limits)
         assert is_valid is False
         assert "not allowed" in error
@@ -201,30 +212,28 @@ class TestTestnetIntegration:
             username="testuser",
             wallet_address="0x1234567890abcdef1234567890abcdef12345678",
             api_key="test_api_key",
-            secret_key="test_secret_key"
+            secret_key="test_secret_key",
         )
         assert result is True
 
         # Test user retrieval
         user = await database_manager.get_user_by_telegram_id(12345)
         assert user is not None
-        assert user['telegram_id'] == 12345
-        assert user['username'] == "testuser"
+        assert user["telegram_id"] == 12345
+        assert user["username"] == "testuser"
 
         # Test leader subscription
         leader_address = "0xleader1234567890abcdef1234567890abcdef12"
         result = await database_manager.add_leader_subscription(
-            user_id=12345,
-            leader_address=leader_address,
-            copy_ratio=0.1
+            user_id=12345, leader_address=leader_address, copy_ratio=0.1
         )
         assert result is True
 
         # Test getting followers
         followers = await database_manager.get_leader_followers(leader_address)
         assert len(followers) == 1
-        assert followers[0]['user_id'] == 12345
-        assert followers[0]['copy_ratio'] == 0.1
+        assert followers[0]["user_id"] == 12345
+        assert followers[0]["copy_ratio"] == 0.1
 
         # Test trade logging
         original_trade = {"coin": "BTC", "side": "B", "sz": "0.001", "px": "45000"}
@@ -235,14 +244,14 @@ class TestTestnetIntegration:
             leader_address=leader_address,
             original_trade=original_trade,
             executed_trade=executed_trade,
-            status="success"
+            status="success",
         )
         assert result is True
 
         # Test getting user trades
         trades = await database_manager.get_user_trades(12345, limit=10)
         assert len(trades) == 1
-        assert trades[0]['status'] == "success"
+        assert trades[0]["status"] == "success"
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -251,12 +260,7 @@ class TestTestnetIntegration:
         risk_engine = RiskEngine()
 
         # Test valid trade
-        valid_trade = {
-            "coin": "BTC",
-            "side": "B",
-            "sz": "0.01",
-            "px": "45000.0"
-        }
+        valid_trade = {"coin": "BTC", "side": "B", "sz": "0.01", "px": "45000.0"}
 
         result = await risk_engine.validate_trade(valid_trade)
         assert result["valid"] is True
@@ -303,7 +307,7 @@ class TestTestnetIntegration:
 
         # Check results
         api_results = results[:-1]  # First 3 are API results
-        ws_result = results[-1]     # Last is WebSocket result
+        ws_result = results[-1]  # Last is WebSocket result
 
         # All API calls should succeed
         for result in api_results:
@@ -365,15 +369,13 @@ class TestTestnetIntegration:
             username="workflow_test_user",
             wallet_address="0xtest1234567890abcdef1234567890abcdef1234",
             api_key="test_workflow_key",
-            secret_key="test_workflow_secret"
+            secret_key="test_workflow_secret",
         )
 
         # Add leader subscription
         leader_address = "0xleader1234567890abcdef1234567890abcdef12"
         await database_manager.add_leader_subscription(
-            user_id=test_user_id,
-            leader_address=leader_address,
-            copy_ratio=0.1
+            user_id=test_user_id, leader_address=leader_address, copy_ratio=0.1
         )
 
         # Simulate leader trade event
@@ -382,22 +384,22 @@ class TestTestnetIntegration:
             "side": "B",
             "sz": "1.0",
             "px": "45000.0",
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.utcnow().isoformat(),
         }
 
         # Get followers
         followers = await database_manager.get_leader_followers(leader_address)
         assert len(followers) == 1
-        assert followers[0]['user_id'] == test_user_id
+        assert followers[0]["user_id"] == test_user_id
 
         # Create order executor and validate trade
         executor = OrderExecutor(hyperliquid_client, rate_limit_rps=5)
 
         # Prepare copy trade
-        copy_ratio = followers[0]['copy_ratio']
+        copy_ratio = followers[0]["copy_ratio"]
         risk_limits = {
-            'max_position_size': '10.0',
-            'allowed_assets': ['BTC', 'ETH', 'SOL']
+            "max_position_size": "10.0",
+            "allowed_assets": ["BTC", "ETH", "SOL"],
         }
 
         # Validate the trade would pass risk checks
@@ -405,7 +407,7 @@ class TestTestnetIntegration:
         assert is_valid is True, f"Trade validation failed: {error}"
 
         # Calculate copy size
-        copy_size = executor._calculate_copy_size(leader_trade['sz'], copy_ratio)
+        copy_size = executor._calculate_copy_size(leader_trade["sz"], copy_ratio)
         assert copy_size == "0.1"  # 1.0 * 0.1
 
         # Log the simulated trade
@@ -413,7 +415,7 @@ class TestTestnetIntegration:
             "status": "simulated",
             "order_id": "sim_12345",
             "executed_size": copy_size,
-            "execution_time_ms": 50
+            "execution_time_ms": 50,
         }
 
         result = await database_manager.log_copy_trade(
@@ -421,7 +423,7 @@ class TestTestnetIntegration:
             leader_address=leader_address,
             original_trade=leader_trade,
             executed_trade=executed_trade,
-            status="simulated"
+            status="simulated",
         )
         assert result is True
 
@@ -429,5 +431,5 @@ class TestTestnetIntegration:
         trades = await database_manager.get_user_trades(test_user_id, limit=1)
         assert len(trades) == 1
         logged_trade = trades[0]
-        assert logged_trade['status'] == "simulated"
-        assert "BTC" in logged_trade['original_trade']
+        assert logged_trade["status"] == "simulated"
+        assert "BTC" in logged_trade["original_trade"]

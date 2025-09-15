@@ -7,21 +7,9 @@ import json
 from typing import Any, Dict, Optional, Type, TypeVar
 from pathlib import Path
 from dataclasses import dataclass, field
-from pydantic import BaseSettings, Field
 import structlog
 
 logger = structlog.get_logger(__name__)
-
-T = TypeVar('T', bound='BaseConfig')
-
-
-class BaseConfig(BaseSettings):
-    """Base configuration class with common settings."""
-
-    class Config:
-        env_file = '.env'
-        case_sensitive = False
-        validate_assignment = True
 
 
 @dataclass

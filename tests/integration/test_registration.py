@@ -1,6 +1,7 @@
 """
 Test script for user registration and API key storage.
 """
+
 import asyncio
 import os
 import tempfile
@@ -13,7 +14,7 @@ structlog.configure(
     processors=[
         structlog.stdlib.add_log_level,
         structlog.processors.TimeStamper(fmt="iso"),
-        structlog.processors.JSONRenderer()
+        structlog.processors.JSONRenderer(),
     ],
     logger_factory=structlog.stdlib.LoggerFactory(),
 )
@@ -27,9 +28,9 @@ async def test_database_and_encryption():
     print("🧪 Testing Database and Encryption System")
 
     # Set up temporary database and encryption key
-    temp_db = tempfile.mktemp(suffix='.db')
+    temp_db = tempfile.mktemp(suffix=".db")
     test_encryption_key = EncryptionManager.generate_master_key()
-    os.environ['ENCRYPTION_KEY'] = test_encryption_key
+    os.environ["ENCRYPTION_KEY"] = test_encryption_key
 
     print(f"📁 Temp database: {temp_db}")
     print(f"🔐 Test encryption key: {test_encryption_key[:10]}...")
@@ -45,15 +46,23 @@ async def test_database_and_encryption():
         test_username = "testuser"
         test_api_key = "test_hyperliquid_api_key_123456789abcdef"
 
-        print(f"\n👤 Testing user registration:")
+        print("\n👤 Testing user registration:")
         print(f"   User ID: {test_user_id}")
         print(f"   Username: {test_username}")
         print(f"   API Key: {test_api_key[:10]}...{test_api_key[-4:]}")
 
         # Create user with test data
         test_wallet_address = "0x1234567890abcdef1234567890abcdef12345678"
-        test_secret_key = "0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"
-        success = await db.create_user(test_user_id, test_username, test_wallet_address, test_api_key, test_secret_key)
+        test_secret_key = (
+            "0xabcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"
+        )
+        success = await db.create_user(
+            test_user_id,
+            test_username,
+            test_wallet_address,
+            test_api_key,
+            test_secret_key,
+        )
         if success:
             print("✅ User created successfully")
         else:
@@ -64,7 +73,9 @@ async def test_database_and_encryption():
         user_data = await db.get_user(test_user_id)
         if user_data:
             print(f"✅ User retrieved: {user_data['username']}")
-            print(f"   Encrypted key (preview): {user_data['encrypted_api_key'][:20]}...")
+            print(
+                f"   Encrypted key (preview): {user_data['encrypted_api_key'][:20]}..."
+            )
             print(f"   Salt (preview): {user_data['encryption_salt'][:10]}...")
         else:
             print("❌ User retrieval failed")
@@ -82,7 +93,7 @@ async def test_database_and_encryption():
             return
 
         # Test user settings
-        print(f"\n⚙️ Testing user settings:")
+        print("\n⚙️ Testing user settings:")
         settings = await db.get_user_settings(test_user_id)
         print(f"   Default settings: {settings}")
 
@@ -92,7 +103,7 @@ async def test_database_and_encryption():
             "max_daily_loss": "150",
             "max_leverage": 3,
             "risk_level": "low",
-            "notifications_enabled": False
+            "notifications_enabled": False,
         }
 
         success = await db.update_user_settings(test_user_id, new_settings)
@@ -106,7 +117,7 @@ async def test_database_and_encryption():
             print("❌ Settings update failed")
 
         # Test leader and subscription
-        print(f"\n👥 Testing leader and subscription:")
+        print("\n👥 Testing leader and subscription:")
         leader_address = "0x1234567890123456789012345678901234567890"
         leader_name = "Test Leader"
 
@@ -117,21 +128,23 @@ async def test_database_and_encryption():
         copy_ratio = 0.25
         success = await db.create_subscription(test_user_id, leader_address, copy_ratio)
         if success:
-            print(f"✅ Subscription created with {copy_ratio*100}% ratio")
+            print(f"✅ Subscription created with {copy_ratio * 100}% ratio")
 
             # Get subscriptions
             subscriptions = await db.get_user_subscriptions(test_user_id)
             print(f"   User subscriptions: {len(subscriptions)}")
             for sub in subscriptions:
-                print(f"   - {sub['leader_name']}: {sub['copy_ratio']*100}% ({'Active' if sub['is_active'] else 'Inactive'})")
+                print(
+                    f"   - {sub['leader_name']}: {sub['copy_ratio'] * 100}% ({'Active' if sub['is_active'] else 'Inactive'})"
+                )
 
         # Test database stats
-        print(f"\n📊 Database statistics:")
+        print("\n📊 Database statistics:")
         stats = await db.get_database_stats()
         for key, value in stats.items():
             print(f"   {key}: {value}")
 
-        print(f"\n🎉 All tests passed successfully!")
+        print("\n🎉 All tests passed successfully!")
 
     except Exception as e:
         print(f"❌ Test failed with error: {e}")
@@ -142,7 +155,7 @@ async def test_database_and_encryption():
         await db.close()
         try:
             os.remove(temp_db)
-            print(f"🧹 Cleaned up temp database")
+            print("🧹 Cleaned up temp database")
         except:
             pass
 

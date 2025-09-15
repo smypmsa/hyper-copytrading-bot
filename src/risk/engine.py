@@ -1,35 +1,613 @@
 """
-Risk management engine.
+Comprehensive risk management engine.
 """
 import asyncio
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from decimal import Decimal
+from datetime import datetime, timedelta
 import structlog
+from dataclasses import dataclass
+from .portfolio import PortfolioManager
 
 logger = structlog.get_logger()
 
 
+@dataclass
+class DailyStats:
+    """Daily trading statistics for risk management"""
+    telegram_id: int
+    date: datetime
+    total_trades: int = 0
+    total_volume: Decimal = Decimal('0')
+    total_pnl: Decimal = Decimal('0')
+    max_loss: Decimal = Decimal('0')
+    current_exposure: Decimal = Decimal('0')
+    created_at: datetime = None
+
+    def __post_init__(self):
+        if self.created_at is None:
+            self.created_at = datetime.utcnow()
+
+
+@dataclass
+class PositionLimit:
+    """Position size limits per user"""
+    telegram_id: int
+    symbol: str
+    max_position_size: Decimal
+    current_position: Decimal = Decimal('0')
+    max_daily_volume: Decimal = Decimal('0')
+    current_daily_volume: Decimal = Decimal('0')
+
+
+@dataclass
+class RiskValidationResult:
+    """Result of risk validation"""
+    valid: bool
+    reason: str
+    suggested_size: Optional[Decimal] = None
+    risk_score: float = 0.0
+    warnings: List[str] = None
+
+    def __post_init__(self):
+        if self.warnings is None:
+            self.warnings = []
+
+
 class RiskEngine:
-    def __init__(self):
-        self.limits = {
+    """Comprehensive risk management engine"""
+
+    def __init__(self, db_manager=None, hyperliquid_client=None):
+        self.db_manager = db_manager
+        self.portfolio_manager = PortfolioManager(hyperliquid_client, db_manager)
+        self.user_positions = {}  # user_id -> {coin: {"size": Decimal, "side": str, "avg_price": Decimal}}
+        self.default_limits = {
             "max_position_size": Decimal("1000"),
             "max_daily_loss": Decimal("100"),
-            "max_leverage": 5
+            "max_leverage": 5,
+            "max_daily_trades": 50,
+            "max_portfolio_exposure": Decimal("0.8"),  # 80% of portfolio
+            "max_single_position_exposure": Decimal("0.2"),  # 20% of portfolio
         }
+        self._daily_stats_cache = {}
+        self._position_limits_cache = {}
 
-    async def validate_trade(self, trade_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Validate trade against risk limits"""
-        await asyncio.sleep(0.01)
-        
-        size = Decimal(str(trade_data.get("size", 0)))
-        
-        # Dummy validation
-        if size > self.limits["max_position_size"]:
-            return {"valid": False, "reason": "Position size too large"}
-        
-        logger.info("Trade validated", size=str(size))
-        return {"valid": True, "reason": "All checks passed"}
+    async def validate_trade(self, trade_data: Dict[str, Any]) -> RiskValidationResult:
+        """Comprehensive trade validation against all risk limits"""
+        try:
+            telegram_id = trade_data.get("telegram_id")
+            symbol = trade_data.get("symbol")
+            size = Decimal(str(trade_data.get("size", 0)))
+            side = trade_data.get("side")  # 'B' for buy, 'A' for sell
+            price = Decimal(str(trade_data.get("price", 0)))
+
+            if not all([telegram_id, symbol, size, side, price]):
+                return RiskValidationResult(
+                    valid=False,
+                    reason="Missing required trade data"
+                )
+
+            # Get user limits
+            user_limits = await self.get_user_limits(telegram_id)
+
+            # Perform all validation checks
+            validations = [
+                await self._validate_position_size(telegram_id, symbol, size, user_limits),
+                await self._validate_daily_limits(telegram_id, size, price, user_limits),
+                await self._validate_portfolio_exposure(telegram_id, symbol, size, price, user_limits),
+                await self._validate_leverage_limits(telegram_id, symbol, size, price, user_limits),
+                await self._validate_risk_thresholds(telegram_id, size, price, user_limits)
+            ]
+
+            # Combine results
+            warnings = []
+            risk_score = 0.0
+            suggested_size = size
+
+            for validation in validations:
+                if not validation.valid:
+                    return validation  # Return first failure
+                warnings.extend(validation.warnings)
+                risk_score = max(risk_score, validation.risk_score)
+                if validation.suggested_size and validation.suggested_size < suggested_size:
+                    suggested_size = validation.suggested_size
+
+            logger.info(
+                "Trade validated successfully",
+                telegram_id=telegram_id,
+                symbol=symbol,
+                size=str(size),
+                risk_score=risk_score
+            )
+
+            return RiskValidationResult(
+                valid=True,
+                reason="All risk checks passed",
+                suggested_size=suggested_size if suggested_size != size else None,
+                risk_score=risk_score,
+                warnings=warnings
+            )
+
+        except Exception as e:
+            logger.error("Error during trade validation", error=str(e))
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Validation error: {str(e)}"
+            )
+
+    async def _validate_position_size(self, telegram_id: int, symbol: str, size: Decimal, limits: Dict) -> RiskValidationResult:
+        """Validate position size against limits"""
+        max_position = limits.get("max_position_size", self.default_limits["max_position_size"])
+
+        if size > max_position:
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Position size {size} exceeds maximum allowed {max_position}",
+                suggested_size=max_position
+            )
+
+        # Check current position + new size
+        current_position = await self._get_current_position(telegram_id, symbol)
+        total_position = current_position + size
+
+        if total_position > max_position:
+            suggested = max_position - current_position
+            if suggested <= 0:
+                return RiskValidationResult(
+                    valid=False,
+                    reason=f"Adding position would exceed limit. Current: {current_position}, Max: {max_position}"
+                )
+            return RiskValidationResult(
+                valid=True,
+                reason="Position size adjusted to stay within limits",
+                suggested_size=suggested,
+                risk_score=0.7,
+                warnings=[f"Position size reduced from {size} to {suggested}"]
+            )
+
+        risk_score = float(total_position / Decimal(str(max_position)))
+        warnings = []
+        if risk_score > 0.8:
+            warnings.append(f"High position exposure: {risk_score:.1%} of maximum")
+
+        return RiskValidationResult(
+            valid=True,
+            reason="Position size within limits",
+            risk_score=risk_score,
+            warnings=warnings
+        )
+
+    async def _validate_daily_limits(self, telegram_id: int, size: Decimal, price: Decimal, limits: Dict) -> RiskValidationResult:
+        """Validate against daily trading limits"""
+        daily_stats = await self._get_daily_stats(telegram_id)
+        max_trades = limits.get("max_daily_trades", self.default_limits["max_daily_trades"])
+        max_daily_loss = limits.get("max_daily_loss", self.default_limits["max_daily_loss"])
+
+        # Check daily trade count
+        if daily_stats.total_trades >= max_trades:
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Daily trade limit reached: {daily_stats.total_trades}/{max_trades}"
+            )
+
+        # Check daily loss limit
+        if daily_stats.total_pnl < -max_daily_loss:
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Daily loss limit reached: {daily_stats.total_pnl} < -{max_daily_loss}"
+            )
+
+        # Calculate risk score based on daily activity
+        trade_ratio = daily_stats.total_trades / max_trades
+        loss_ratio = abs(float(daily_stats.total_pnl)) / float(max_daily_loss) if daily_stats.total_pnl < 0 else 0
+        risk_score = max(trade_ratio, loss_ratio)
+
+        warnings = []
+        if trade_ratio > 0.8:
+            warnings.append(f"High daily trading activity: {daily_stats.total_trades}/{max_trades} trades")
+        if loss_ratio > 0.5:
+            warnings.append(f"Significant daily loss: {daily_stats.total_pnl}")
+
+        return RiskValidationResult(
+            valid=True,
+            reason="Daily limits OK",
+            risk_score=risk_score,
+            warnings=warnings
+        )
+
+    async def _validate_portfolio_exposure(self, telegram_id: int, symbol: str, size: Decimal, price: Decimal, limits: Dict) -> RiskValidationResult:
+        """Validate portfolio exposure limits"""
+        max_portfolio_exposure = limits.get("max_portfolio_exposure", self.default_limits["max_portfolio_exposure"])
+        max_single_exposure = limits.get("max_single_position_exposure", self.default_limits["max_single_position_exposure"])
+
+        # Get portfolio value
+        portfolio_value = await self._get_portfolio_value(telegram_id)
+        if portfolio_value <= 0:
+            return RiskValidationResult(
+                valid=False,
+                reason="Unable to determine portfolio value"
+            )
+
+        # Calculate position value
+        position_value = size * price
+        position_exposure = position_value / portfolio_value
+
+        if position_exposure > max_single_exposure:
+            max_allowed_size = (Decimal(str(max_single_exposure)) * portfolio_value) / price
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Position exposure {position_exposure:.1%} exceeds maximum {max_single_exposure:.1%}",
+                suggested_size=max_allowed_size
+            )
+
+        # Check total portfolio exposure
+        current_exposure = await self._get_total_exposure(telegram_id)
+        total_exposure = (current_exposure + position_value) / portfolio_value
+
+        if total_exposure > max_portfolio_exposure:
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Total portfolio exposure {total_exposure:.1%} would exceed maximum {max_portfolio_exposure:.1%}"
+            )
+
+        risk_score = max(float(position_exposure / Decimal(str(max_single_exposure))), float(total_exposure / Decimal(str(max_portfolio_exposure))))
+        warnings = []
+        if position_exposure > Decimal(str(max_single_exposure)) * Decimal('0.8'):
+            warnings.append(f"High single position exposure: {position_exposure:.1%}")
+        if total_exposure > Decimal(str(max_portfolio_exposure)) * Decimal('0.8'):
+            warnings.append(f"High total portfolio exposure: {total_exposure:.1%}")
+
+        return RiskValidationResult(
+            valid=True,
+            reason="Portfolio exposure within limits",
+            risk_score=risk_score,
+            warnings=warnings
+        )
+
+    async def _validate_leverage_limits(self, telegram_id: int, symbol: str, size: Decimal, price: Decimal, limits: Dict) -> RiskValidationResult:
+        """Validate leverage limits"""
+        max_leverage = limits.get("max_leverage", self.default_limits["max_leverage"])
+
+        # Get account balance
+        account_balance = await self._get_account_balance(telegram_id)
+        if account_balance <= 0:
+            return RiskValidationResult(
+                valid=False,
+                reason="Unable to determine account balance"
+            )
+
+        # Calculate effective leverage
+        position_value = size * price
+        leverage = position_value / account_balance
+
+        if leverage > max_leverage:
+            max_allowed_size = (Decimal(str(max_leverage)) * account_balance) / price
+            return RiskValidationResult(
+                valid=False,
+                reason=f"Leverage {leverage:.1f}x exceeds maximum {max_leverage}x",
+                suggested_size=max_allowed_size
+            )
+
+        risk_score = float(leverage / Decimal(str(max_leverage)))
+        warnings = []
+        if risk_score > 0.8:
+            warnings.append(f"High leverage: {leverage:.1f}x")
+
+        return RiskValidationResult(
+            valid=True,
+            reason="Leverage within limits",
+            risk_score=risk_score,
+            warnings=warnings
+        )
+
+    async def _validate_risk_thresholds(self, telegram_id: int, size: Decimal, price: Decimal, limits: Dict) -> RiskValidationResult:
+        """Additional risk threshold validation"""
+        # This can include custom risk algorithms, volatility checks, etc.
+        warnings = []
+        risk_score = 0.0
+
+        # Example: Check if trading during high volatility periods
+        # In a real implementation, you'd check market volatility data
+
+        return RiskValidationResult(
+            valid=True,
+            reason="Risk thresholds OK",
+            risk_score=risk_score,
+            warnings=warnings
+        )
+
+    async def update_daily_stats(self, telegram_id: int, trade_data: Dict[str, Any]) -> None:
+        """Update daily trading statistics after trade execution"""
+        try:
+            daily_stats = await self._get_daily_stats(telegram_id)
+
+            size = Decimal(str(trade_data.get("size", 0)))
+            price = Decimal(str(trade_data.get("price", 0)))
+            pnl = Decimal(str(trade_data.get("pnl", 0)))
+
+            daily_stats.total_trades += 1
+            daily_stats.total_volume += size * price
+            daily_stats.total_pnl += pnl
+            daily_stats.max_loss = min(daily_stats.max_loss, pnl)
+
+            # Update cache
+            self._daily_stats_cache[telegram_id] = daily_stats
+
+            # Update database if available
+            if self.db_manager:
+                await self._save_daily_stats(daily_stats)
+
+            logger.info(
+                "Daily stats updated",
+                telegram_id=telegram_id,
+                total_trades=daily_stats.total_trades,
+                total_pnl=str(daily_stats.total_pnl)
+            )
+
+        except Exception as e:
+            logger.error("Error updating daily stats", error=str(e))
+
+    async def get_user_limits(self, telegram_id: int) -> Dict[str, Any]:
+        """Get user-specific risk limits"""
+        if self.db_manager:
+            try:
+                # Get from database
+                query = "SELECT * FROM user_settings WHERE telegram_id = ?"
+                result = await self.db_manager.execute_query(query, (telegram_id,))
+                if result:
+                    return {
+                        "max_position_size": Decimal(str(result[0].get("max_position_size", self.default_limits["max_position_size"]))),
+                        "max_daily_loss": Decimal(str(result[0].get("max_daily_loss", self.default_limits["max_daily_loss"]))),
+                        "max_leverage": result[0].get("max_leverage", self.default_limits["max_leverage"]),
+                        "max_daily_trades": self.default_limits["max_daily_trades"],
+                        "max_portfolio_exposure": self.default_limits["max_portfolio_exposure"],
+                        "max_single_position_exposure": self.default_limits["max_single_position_exposure"],
+                    }
+            except Exception as e:
+                logger.warning("Error getting user limits from database", error=str(e))
+
+        return self.default_limits.copy()
+
+    async def _get_daily_stats(self, telegram_id: int) -> DailyStats:
+        """Get or create daily stats for user"""
+        today = datetime.utcnow().date()
+
+        # Check cache first
+        if telegram_id in self._daily_stats_cache:
+            stats = self._daily_stats_cache[telegram_id]
+            if stats.date.date() == today:
+                return stats
+
+        # Create new daily stats
+        stats = DailyStats(
+            telegram_id=telegram_id,
+            date=datetime.combine(today, datetime.min.time())
+        )
+
+        # Try to load from database
+        if self.db_manager:
+            try:
+                query = "SELECT * FROM daily_stats WHERE telegram_id = ? AND date = ?"
+                result = await self.db_manager.execute_query(query, (telegram_id, today))
+                if result:
+                    data = result[0]
+                    stats = DailyStats(
+                        telegram_id=telegram_id,
+                        date=data["date"],
+                        total_trades=data.get("total_trades", 0),
+                        total_volume=Decimal(str(data.get("total_volume", 0))),
+                        total_pnl=Decimal(str(data.get("total_pnl", 0))),
+                        max_loss=Decimal(str(data.get("max_loss", 0))),
+                        current_exposure=Decimal(str(data.get("current_exposure", 0)))
+                    )
+            except Exception as e:
+                logger.warning("Error loading daily stats from database", error=str(e))
+
+        self._daily_stats_cache[telegram_id] = stats
+        return stats
+
+    async def _get_current_position(self, telegram_id: int, symbol: str) -> Decimal:
+        """Get current position size for symbol"""
+        return await self.portfolio_manager.get_current_position(telegram_id, symbol)
+
+    async def _get_portfolio_value(self, telegram_id: int) -> Decimal:
+        """Get total portfolio value"""
+        return await self.portfolio_manager.get_portfolio_value(telegram_id)
+
+    async def _get_total_exposure(self, telegram_id: int) -> Decimal:
+        """Get total portfolio exposure value"""
+        return await self.portfolio_manager.get_total_exposure(telegram_id)
+
+    async def _get_account_balance(self, telegram_id: int) -> Decimal:
+        """Get account balance"""
+        return await self.portfolio_manager.get_account_balance(telegram_id)
+
+    async def _save_daily_stats(self, stats: DailyStats) -> None:
+        """Save daily stats to database"""
+        if not self.db_manager:
+            return
+
+        try:
+            query = """
+                INSERT OR REPLACE INTO daily_stats
+                (telegram_id, date, total_trades, total_volume, total_pnl, max_loss, current_exposure, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """
+            await self.db_manager.execute_query(
+                query,
+                (
+                    stats.telegram_id,
+                    stats.date.date(),
+                    stats.total_trades,
+                    str(stats.total_volume),
+                    str(stats.total_pnl),
+                    str(stats.max_loss),
+                    str(stats.current_exposure),
+                    stats.created_at
+                )
+            )
+        except Exception as e:
+            logger.error("Error saving daily stats", error=str(e))
 
     def get_risk_limits(self) -> Dict[str, Any]:
-        """Get current risk limits"""
-        return {k: str(v) for k, v in self.limits.items()}
+        """Get current default risk limits"""
+        return {k: str(v) for k, v in self.default_limits.items()}
+
+    def update_position(self, user_id: str, coin: str, size: Decimal, side: str, avg_price: Decimal = None):
+        """Update user position tracking"""
+        if user_id not in self.user_positions:
+            self.user_positions[user_id] = {}
+
+        if coin not in self.user_positions[user_id]:
+            self.user_positions[user_id][coin] = {
+                "size": Decimal('0'),
+                "side": "flat",
+                "avg_price": Decimal('0'),
+                "last_updated": datetime.utcnow()
+            }
+
+        current_position = self.user_positions[user_id][coin]
+        current_size = current_position["size"]
+        current_side = current_position["side"]
+
+        # Calculate new position based on trade
+        if side == "B":  # Buy
+            if current_side == "flat" or current_side == "long":
+                # Adding to long position or opening long
+                new_size = current_size + size
+                new_side = "long"
+                if avg_price and current_position["avg_price"] > 0:
+                    # Calculate weighted average price
+                    total_value = (current_size * current_position["avg_price"]) + (size * avg_price)
+                    new_avg_price = total_value / new_size
+                else:
+                    new_avg_price = avg_price or current_position["avg_price"]
+            else:  # current_side == "short"
+                # Reducing short position or flipping to long
+                if size >= current_size:
+                    # Flipping to long or closing short
+                    new_size = size - current_size
+                    new_side = "long" if new_size > 0 else "flat"
+                    new_avg_price = avg_price or Decimal('0')
+                else:
+                    # Reducing short position
+                    new_size = current_size - size
+                    new_side = "short"
+                    new_avg_price = current_position["avg_price"]
+
+        else:  # side == "A" (Sell)
+            if current_side == "flat" or current_side == "short":
+                # Adding to short position or opening short
+                new_size = current_size + size
+                new_side = "short"
+                if avg_price and current_position["avg_price"] > 0:
+                    # Calculate weighted average price
+                    total_value = (current_size * current_position["avg_price"]) + (size * avg_price)
+                    new_avg_price = total_value / new_size
+                else:
+                    new_avg_price = avg_price or current_position["avg_price"]
+            else:  # current_side == "long"
+                # Reducing long position or flipping to short
+                if size >= current_size:
+                    # Flipping to short or closing long
+                    new_size = size - current_size
+                    new_side = "short" if new_size > 0 else "flat"
+                    new_avg_price = avg_price or Decimal('0')
+                else:
+                    # Reducing long position
+                    new_size = current_size - size
+                    new_side = "long"
+                    new_avg_price = current_position["avg_price"]
+
+        # Update position
+        self.user_positions[user_id][coin].update({
+            "size": new_size,
+            "side": new_side,
+            "avg_price": new_avg_price,
+            "last_updated": datetime.utcnow()
+        })
+
+        logger.info("Position updated",
+                   user_id=user_id,
+                   coin=coin,
+                   new_size=str(new_size),
+                   new_side=new_side,
+                   avg_price=str(new_avg_price))
+
+    def get_current_position(self, user_id: str, coin: str) -> Dict[str, Any]:
+        """Get current position for user and coin"""
+        if user_id not in self.user_positions:
+            return {
+                "size": Decimal('0'),
+                "side": "flat",
+                "avg_price": Decimal('0'),
+                "last_updated": None
+            }
+
+        if coin not in self.user_positions[user_id]:
+            return {
+                "size": Decimal('0'),
+                "side": "flat",
+                "avg_price": Decimal('0'),
+                "last_updated": None
+            }
+
+        return self.user_positions[user_id][coin].copy()
+
+    def get_all_positions(self, user_id: str) -> Dict[str, Dict[str, Any]]:
+        """Get all positions for a user"""
+        if user_id not in self.user_positions:
+            return {}
+
+        return self.user_positions[user_id].copy()
+
+    def clear_position(self, user_id: str, coin: str):
+        """Clear a specific position"""
+        if user_id in self.user_positions and coin in self.user_positions[user_id]:
+            self.user_positions[user_id][coin] = {
+                "size": Decimal('0'),
+                "side": "flat",
+                "avg_price": Decimal('0'),
+                "last_updated": datetime.utcnow()
+            }
+            logger.info("Position cleared", user_id=user_id, coin=coin)
+
+    def get_position_summary(self, user_id: str) -> Dict[str, Any]:
+        """Get position summary for user"""
+        if user_id not in self.user_positions:
+            return {
+                "total_positions": 0,
+                "long_positions": 0,
+                "short_positions": 0,
+                "flat_positions": 0,
+                "total_exposure": Decimal('0'),
+                "positions": {}
+            }
+
+        positions = self.user_positions[user_id]
+        long_count = 0
+        short_count = 0
+        flat_count = 0
+        total_exposure = Decimal('0')
+
+        for coin, position in positions.items():
+            side = position["side"]
+            if side == "long":
+                long_count += 1
+            elif side == "short":
+                short_count += 1
+            else:
+                flat_count += 1
+
+            # Calculate exposure (size * average price)
+            exposure = position["size"] * position["avg_price"]
+            total_exposure += exposure
+
+        return {
+            "total_positions": len(positions),
+            "long_positions": long_count,
+            "short_positions": short_count,
+            "flat_positions": flat_count,
+            "total_exposure": total_exposure,
+            "positions": positions.copy()
+        }

@@ -1,6 +1,7 @@
 """
 Test the comprehensive monitoring and alerting system.
 """
+
 import asyncio
 import os
 from src.monitoring.health_monitor import HealthMonitor, HealthCheck, AlertSeverity
@@ -36,27 +37,33 @@ async def test_health_monitoring():
         return True
 
     # Add health checks
-    health_monitor.add_health_check(HealthCheck(
-        name="always_healthy",
-        check_function=healthy_check,
-        interval_seconds=2,
-        max_failures=2
-    ))
+    health_monitor.add_health_check(
+        HealthCheck(
+            name="always_healthy",
+            check_function=healthy_check,
+            interval_seconds=2,
+            max_failures=2,
+        )
+    )
 
-    health_monitor.add_health_check(HealthCheck(
-        name="always_unhealthy",
-        check_function=unhealthy_check,
-        interval_seconds=2,
-        max_failures=2
-    ))
+    health_monitor.add_health_check(
+        HealthCheck(
+            name="always_unhealthy",
+            check_function=unhealthy_check,
+            interval_seconds=2,
+            max_failures=2,
+        )
+    )
 
-    health_monitor.add_health_check(HealthCheck(
-        name="timeout_check",
-        check_function=slow_check,
-        interval_seconds=3,
-        timeout_seconds=1,
-        max_failures=1
-    ))
+    health_monitor.add_health_check(
+        HealthCheck(
+            name="timeout_check",
+            check_function=slow_check,
+            interval_seconds=3,
+            timeout_seconds=1,
+            max_failures=1,
+        )
+    )
 
     print("1️⃣ Health checks configured")
 
@@ -83,7 +90,9 @@ async def test_health_monitoring():
     # Get check details
     check_details = health_monitor.get_check_details()
     for name, details in check_details.items():
-        print(f"   {name}: {details['status']} (failures: {details['consecutive_failures']})")
+        print(
+            f"   {name}: {details['status']} (failures: {details['consecutive_failures']})"
+        )
 
     # Get recent alerts
     recent_alerts = health_monitor.get_recent_alerts(hours=1)
@@ -113,17 +122,17 @@ async def test_metrics_collection():
 
     # Record counters
     for i in range(10):
-        metrics_collector.record_counter('test_counter', 1)
+        metrics_collector.record_counter("test_counter", 1)
         await asyncio.sleep(0.1)
 
     # Record gauges
     for i in range(5):
-        metrics_collector.record_gauge('test_temperature', 20 + i * 2)
+        metrics_collector.record_gauge("test_temperature", 20 + i * 2)
         await asyncio.sleep(0.2)
 
     # Record timers using context manager
     for i in range(3):
-        async with MetricsTimer(metrics_collector, 'test_operation'):
+        async with MetricsTimer(metrics_collector, "test_operation"):
             await asyncio.sleep(0.1)
 
     # Let system metrics collect
@@ -137,21 +146,21 @@ async def test_metrics_collection():
     print(f"   Uptime: {summary['uptime_seconds']:.1f} seconds")
 
     # Get specific metric stats
-    counter_stats = metrics_collector.get_metric_stats('test_counter')
-    print(f"\n   Counter Stats:")
+    counter_stats = metrics_collector.get_metric_stats("test_counter")
+    print("\n   Counter Stats:")
     print(f"     Count: {counter_stats['count']}")
     print(f"     Latest: {counter_stats['latest']}")
     print(f"     Change: {counter_stats['change']}")
 
-    temp_stats = metrics_collector.get_metric_stats('test_temperature')
-    print(f"\n   Temperature Stats:")
+    temp_stats = metrics_collector.get_metric_stats("test_temperature")
+    print("\n   Temperature Stats:")
     print(f"     Min: {temp_stats['min']}")
     print(f"     Max: {temp_stats['max']}")
     print(f"     Average: {temp_stats['avg']:.1f}")
 
-    timer_stats = metrics_collector.get_metric_stats('test_operation_duration_ms')
-    if timer_stats['count'] > 0:
-        print(f"\n   Timer Stats:")
+    timer_stats = metrics_collector.get_metric_stats("test_operation_duration_ms")
+    if timer_stats["count"] > 0:
+        print("\n   Timer Stats:")
         print(f"     Count: {timer_stats['count']}")
         print(f"     Average Duration: {timer_stats['avg']:.1f}ms")
         print(f"     Min Duration: {timer_stats['min']:.1f}ms")
@@ -162,16 +171,16 @@ async def test_metrics_collection():
     report = metrics_collector.get_performance_report()
     print(f"   Health Score: {report['health_score']:.1f}/100")
     print(f"   Warnings: {len(report['warnings'])}")
-    if report['warnings']:
-        for warning in report['warnings']:
+    if report["warnings"]:
+        for warning in report["warnings"]:
             print(f"     - {warning}")
 
     # Test export functionality
     print("5️⃣ Testing export functionality...")
-    json_export = metrics_collector.export_metrics('json')
+    json_export = metrics_collector.export_metrics("json")
     print(f"   JSON Export: {len(json_export)} characters")
 
-    csv_export = metrics_collector.export_metrics('csv')
+    csv_export = metrics_collector.export_metrics("csv")
     print(f"   CSV Export: {len(csv_export)} characters")
 
     # Stop collection
@@ -193,6 +202,7 @@ async def test_alert_handlers():
 
     # Create test alert
     from datetime import datetime
+
     test_alert = Alert(
         id="test_alert_001",
         timestamp=datetime.utcnow(),
@@ -200,10 +210,10 @@ async def test_alert_handlers():
         component="test_system",
         message="This is a test alert for the monitoring system",
         details={
-            'test_metric': 42,
-            'system_status': 'degraded',
-            'additional_info': 'This is just a test'
-        }
+            "test_metric": 42,
+            "system_status": "degraded",
+            "additional_info": "This is just a test",
+        },
     )
 
     print("1️⃣ Testing Console Alert Handler...")
@@ -216,7 +226,7 @@ async def test_alert_handlers():
 
     # Check if log file was created
     if os.path.exists("test_monitoring_alerts.log"):
-        with open("test_monitoring_alerts.log", 'r') as f:
+        with open("test_monitoring_alerts.log", "r") as f:
             content = f.read()
             print(f"   Log file created with {len(content)} characters")
     else:
@@ -234,32 +244,32 @@ async def test_integrated_monitoring():
     # Mock copy trading engine components
     class MockDatabase:
         async def get_database_stats(self):
-            return {'users': 10, 'trades': 50}
+            return {"users": 10, "trades": 50}
 
     class MockHyperliquidClient:
         async def test_connection(self):
             return True
 
         async def get_market_data(self, coin):
-            return {'markPx': '50000.0'}
+            return {"markPx": "50000.0"}
 
     class MockWebSocketManager:
         def get_subscription_status(self):
             return {
-                'connected': True,
-                'running': True,
-                'total_subscriptions': 3,
-                'reconnect_count': 0
+                "connected": True,
+                "running": True,
+                "total_subscriptions": 3,
+                "reconnect_count": 0,
             }
 
     class MockOrderExecutor:
         def get_execution_stats(self):
             return {
-                'total_orders': 25,
-                'successful_orders': 23,
-                'failed_orders': 2,
-                'success_rate': 0.92,
-                'average_latency_ms': 150.0
+                "total_orders": 25,
+                "successful_orders": 23,
+                "failed_orders": 2,
+                "success_rate": 0.92,
+                "average_latency_ms": 150.0,
             }
 
     # Create mock components
@@ -273,7 +283,7 @@ async def test_integrated_monitoring():
         check_database_connection,
         check_hyperliquid_api,
         check_websocket_connection,
-        check_order_executor_health
+        check_order_executor_health,
     )
 
     print("1️⃣ Testing individual health checks...")
@@ -284,15 +294,19 @@ async def test_integrated_monitoring():
 
     api_result = await check_hyperliquid_api(client)
     print(f"   API Check: {'✅ PASSED' if api_result.get('healthy') else '❌ FAILED'}")
-    if api_result.get('btc_price'):
+    if api_result.get("btc_price"):
         print(f"     BTC Price: ${api_result['btc_price']}")
 
     ws_result = await check_websocket_connection(ws_manager)
-    print(f"   WebSocket Check: {'✅ PASSED' if ws_result.get('healthy') else '❌ FAILED'}")
+    print(
+        f"   WebSocket Check: {'✅ PASSED' if ws_result.get('healthy') else '❌ FAILED'}"
+    )
     print(f"     Subscriptions: {ws_result.get('subscriptions', 0)}")
 
     executor_result = await check_order_executor_health(order_executor)
-    print(f"   Order Executor Check: {'✅ PASSED' if executor_result.get('healthy') else '❌ FAILED'}")
+    print(
+        f"   Order Executor Check: {'✅ PASSED' if executor_result.get('healthy') else '❌ FAILED'}"
+    )
     print(f"     Success Rate: {executor_result.get('success_rate', 0):.1%}")
 
     print("   ✅ Integrated monitoring test completed")
@@ -352,6 +366,7 @@ async def main():
     except Exception as e:
         print(f"\n❌ Test suite failed with error: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 

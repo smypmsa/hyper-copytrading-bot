@@ -55,10 +55,33 @@ class Trade:
     order_id: Optional[int] = None
     status: str = "pending"
     timestamp: datetime = None
+    pnl: str = "0"  # Profit/Loss for the trade
+    execution_time_ms: Optional[int] = None
+    fees: str = "0"
 
     def __post_init__(self):
         if self.timestamp is None:
             self.timestamp = datetime.utcnow()
+
+
+@dataclass
+class DailyStats:
+    id: Optional[int]
+    telegram_id: int
+    date: datetime
+    total_trades: int = 0
+    total_volume: str = "0"
+    total_pnl: str = "0"
+    max_loss: str = "0"
+    current_exposure: str = "0"
+    created_at: datetime = None
+    updated_at: datetime = None
+
+    def __post_init__(self):
+        if self.created_at is None:
+            self.created_at = datetime.utcnow()
+        if self.updated_at is None:
+            self.updated_at = datetime.utcnow()
 
 
 class DatabaseSchema:
@@ -113,7 +136,8 @@ class DatabaseSchema:
                 status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'filled', 'cancelled', 'failed')),
                 timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 execution_time_ms INTEGER,
-                fees DECIMAL(20,8),
+                fees DECIMAL(20,8) DEFAULT 0,
+                pnl DECIMAL(20,8) DEFAULT 0,
                 FOREIGN KEY (telegram_id) REFERENCES users(telegram_id)
             )
         """,
@@ -128,6 +152,22 @@ class DatabaseSchema:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (telegram_id) REFERENCES users(telegram_id)
+            )
+        """,
+        "daily_stats": """
+            CREATE TABLE IF NOT EXISTS daily_stats (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id BIGINT NOT NULL,
+                date DATE NOT NULL,
+                total_trades INTEGER DEFAULT 0,
+                total_volume DECIMAL(20,8) DEFAULT 0,
+                total_pnl DECIMAL(20,8) DEFAULT 0,
+                max_loss DECIMAL(20,8) DEFAULT 0,
+                current_exposure DECIMAL(20,8) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (telegram_id) REFERENCES users(telegram_id),
+                UNIQUE(telegram_id, date)
             )
         """
     }

@@ -1,6 +1,7 @@
 """
 Test script for validating real order placement on Hyperliquid testnet.
 """
+
 import asyncio
 import os
 from decimal import Decimal
@@ -32,7 +33,9 @@ async def test_order_placement():
 
     # Initialize client and executor
     client = HyperliquidClient(api_key=api_key, private_key=secret_key, testnet=True)
-    executor = OrderExecutor(client, rate_limit_rps=2)  # Conservative rate limit for testing
+    executor = OrderExecutor(
+        client, rate_limit_rps=2
+    )  # Conservative rate limit for testing
 
     try:
         # Test 1: Connection and authentication
@@ -42,21 +45,27 @@ async def test_order_placement():
 
         # Get user's testnet address from the client
         # Note: This would typically be derived from the API key
-        test_address = "0x" + "0" * 40  # Placeholder - in real usage, this would be the user's actual address
+        test_address = (
+            "0x" + "0" * 40
+        )  # Placeholder - in real usage, this would be the user's actual address
 
         # Test 2: Get user state
         print("\n2️⃣ Testing User State Retrieval")
         try:
             user_state = await client.get_user_state(test_address)
-            account_value = user_state.get('crossMarginSummary', {}).get('accountValue', '0')
+            account_value = user_state.get("crossMarginSummary", {}).get(
+                "accountValue", "0"
+            )
             print(f"   Account Value: ${account_value}")
 
             # Check if user has any positions
-            positions = user_state.get('assetPositions', [])
+            positions = user_state.get("assetPositions", [])
             print(f"   Active Positions: {len(positions)}")
 
         except Exception as e:
-            print(f"   ⚠️  User state error (expected for test address): {type(e).__name__}")
+            print(
+                f"   ⚠️  User state error (expected for test address): {type(e).__name__}"
+            )
 
         # Test 3: Market data validation
         print("\n3️⃣ Testing Market Data for Order Placement")
@@ -66,10 +75,7 @@ async def test_order_placement():
         for coin in test_coins:
             try:
                 data = await client.get_market_data(coin)
-                market_data[coin] = {
-                    "price": float(data['markPx']),
-                    "available": True
-                }
+                market_data[coin] = {"price": float(data["markPx"]), "available": True}
                 print(f"   {coin}: ${data['markPx']} ✅")
             except Exception as e:
                 print(f"   {coin}: ❌ Error - {e}")
@@ -83,10 +89,14 @@ async def test_order_placement():
             "coin": "BTC",
             "side": "B",  # Buy
             "sz": "0.01",  # 0.01 BTC
-            "px": str(market_data.get("BTC", {}).get("price", 50000) * 0.999)  # Slightly below market
+            "px": str(
+                market_data.get("BTC", {}).get("price", 50000) * 0.999
+            ),  # Slightly below market
         }
 
-        print(f"   Sample Trade: {sample_trade['side']} {sample_trade['sz']} {sample_trade['coin']} @ ${sample_trade['px']}")
+        print(
+            f"   Sample Trade: {sample_trade['side']} {sample_trade['sz']} {sample_trade['coin']} @ ${sample_trade['px']}"
+        )
 
         # Test copy trade calculation
         copy_ratio = 0.1  # 10% copy
@@ -96,7 +106,7 @@ async def test_order_placement():
         risk_limits = {
             "max_position_size": "100.0",
             "allowed_assets": ["BTC", "ETH", "SOL"],
-            "blacklisted_assets": []
+            "blacklisted_assets": [],
         }
 
         print(f"   Copy Ratio: {copy_ratio * 100}%")
@@ -112,16 +122,21 @@ async def test_order_placement():
         print(f"   Expected Copy Size: {expected_copy_size} {sample_trade['coin']}")
 
         # Validate minimum order size
-        if expected_copy_size >= Decimal('0.001'):
+        if expected_copy_size >= Decimal("0.001"):
             print("   ✅ Order size meets minimum requirements")
         else:
             print("   ❌ Order size too small")
 
         # Test risk validation
         from src.trading.order_executor import OrderExecutor
+
         temp_executor = OrderExecutor(client)
-        risk_check = temp_executor._check_risk_limits(expected_copy_size, sample_trade, risk_limits)
-        print(f"   Risk Check: {'✅ PASSED' if risk_check['allowed'] else '❌ FAILED'} - {risk_check['reason']}")
+        risk_check = temp_executor._check_risk_limits(
+            expected_copy_size, sample_trade, risk_limits
+        )
+        print(
+            f"   Risk Check: {'✅ PASSED' if risk_check['allowed'] else '❌ FAILED'} - {risk_check['reason']}"
+        )
 
         # Test 6: Rate limiter functionality
         print("\n6️⃣ Testing Rate Limiter")
@@ -139,12 +154,16 @@ async def test_order_placement():
         # Test 7: Statistics tracking
         print("\n7️⃣ Testing Statistics Tracking")
         stats = executor.get_execution_stats()
-        print(f"   Initial Stats: {stats['total_orders']} orders, {stats['success_rate']:.1%} success rate")
+        print(
+            f"   Initial Stats: {stats['total_orders']} orders, {stats['success_rate']:.1%} success rate"
+        )
 
         # Test internal stats update
         executor._update_execution_stats(50.0, success=True)
         updated_stats = executor.get_execution_stats()
-        print(f"   After Test Update: {updated_stats['total_orders']} orders, avg latency: {updated_stats['average_latency_ms']:.1f}ms")
+        print(
+            f"   After Test Update: {updated_stats['total_orders']} orders, avg latency: {updated_stats['average_latency_ms']:.1f}ms"
+        )
 
         print("\n8️⃣ Order Placement Readiness Check")
         print("   ✅ Client authenticated and connected")
@@ -154,13 +173,14 @@ async def test_order_placement():
         print("   ✅ Risk management operational")
         print("   ✅ Statistics tracking active")
 
-        print(f"\n🎉 Order Placement Validation Complete!")
+        print("\n🎉 Order Placement Validation Complete!")
         print("   System is ready for live copy trading on testnet")
         print("\n   ⚠️  IMPORTANT: Always test with small amounts first")
 
     except Exception as e:
         print(f"\n❌ Test failed with error: {e}")
         import traceback
+
         traceback.print_exc()
 
 

@@ -1,6 +1,8 @@
 """
 Test script focusing on API functionality only.
+Run this to quickly test API connectivity without full test suite.
 """
+
 import asyncio
 from src.api.hyperliquid_client import HyperliquidClient
 
@@ -28,7 +30,9 @@ async def test_api_functionality():
 
         for asset in meta["universe"]:
             if asset.get("name") in popular_assets:
-                print(f"     - {asset['name']}: {asset.get('szDecimals', 'N/A')} decimals")
+                print(
+                    f"     - {asset['name']}: {asset.get('szDecimals', 'N/A')} decimals"
+                )
 
     # Test market data
     for coin in ["BTC", "ETH", "SOL"]:
@@ -42,11 +46,13 @@ async def test_api_functionality():
     dummy_address = "0x0000000000000000000000000000000000000000"
     try:
         user_state = await client.get_user_state(dummy_address)
-        print(f"✅ User state call works (returned account value: ${user_state.get('crossMarginSummary', {}).get('accountValue', '0')})")
+        print(
+            f"✅ User state call works (returned account value: ${user_state.get('crossMarginSummary', {}).get('accountValue', '0')})"
+        )
     except Exception as e:
         print(f"⚠️  User state error (expected): {type(e).__name__}")
 
-    print(f"\n🎉 API functionality test completed!")
+    print("\n🎉 API functionality test completed!")
 
 
 if __name__ == "__main__":
