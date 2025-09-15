@@ -13,7 +13,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 from .rate_limiter import RateLimiter
-from ..api import TradingError, RateLimitError
+from src.api import TradingError, RateLimitError
 
 logger = structlog.get_logger()
 
@@ -499,8 +499,11 @@ class OrderExecutor:
 
         if stats["total_orders"] > 0:
             stats["success_rate"] = stats["successful_orders"] / stats["total_orders"]
+            # Add expected key for tests
+            stats["average_execution_time_ms"] = stats.get("average_latency_ms", 0)
         else:
             stats["success_rate"] = 0.0
+            stats["average_execution_time_ms"] = 0
 
         # Add rate limiter stats
         stats["rate_limiter"] = self.rate_limiter.get_status()
@@ -510,18 +513,33 @@ class OrderExecutor:
     async def batch_execute_trades(
         self, trades: List[Dict[str, Any]], max_concurrent: int = 3
     ) -> List[Dict[str, Any]]:
-        """Execute multiple copy trades with concurrency control"""
+        """Execute multiple copy trades with concurrency control and risk validation"""
 
         # Create semaphore to limit concurrent executions
         semaphore = asyncio.Semaphore(max_concurrent)
 
         async def execute_with_semaphore(trade_data):
             async with semaphore:
+                # Pre-validate trade before execution
+                risk_limits = trade_data.get("risk_limits", {})
+                original_trade = trade_data["original_trade"]
+
+                # Validate the trade first
+                is_valid, error_msg = self._validate_trade(original_trade, risk_limits)
+                if not is_valid:
+                    return {
+                        "status": "risk_rejected",
+                        "error": error_msg,
+                        "original_trade": original_trade,
+                        "user_id": trade_data.get("user_id")
+                    }
+
+                # Execute if validation passes
                 return await self.execute_copy_trade(
-                    trade_data["original_trade"],
+                    original_trade,
                     trade_data["copy_ratio"],
                     trade_data["follower_address"],
-                    trade_data.get("risk_limits"),
+                    risk_limits,
                 )
 
         # Create tasks
@@ -539,7 +557,7 @@ class OrderExecutor:
             if isinstance(result, Exception):
                 processed_results.append(
                     {
-                        "status": "exception",
+                        "status": "system_error",
                         "error": str(result),
                         "error_type": type(result).__name__,
                         "trade_index": i,
@@ -549,6 +567,116 @@ class OrderExecutor:
                 processed_results.append(result)
 
         return processed_results
+
+    async def execute_single_order(self, order_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute a single order with comprehensive error handling"""
+        start_time = asyncio.get_event_loop().time()
+
+        try:
+            # Wait for rate limit
+            await self.rate_limiter.wait_for_tokens(1)
+
+            # Execute the order
+            result = await self.client.place_order(order_data)
+
+            # Process result
+            if result.get("status") == "ok":
+                # Extract order ID from successful response
+                order_id = None
+                data = result.get("data", {})
+                statuses = data.get("statuses", [])
+                if statuses:
+                    status_obj = statuses[0]
+                    if "orderId" in status_obj:
+                        order_id = status_obj["orderId"]
+                    elif "status" in status_obj and status_obj["status"] == "success":
+                        order_id = status_obj.get("orderId")
+
+                execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+                self._update_execution_stats(execution_time_ms, success=True)
+
+                return {
+                    "status": "success",
+                    "order_id": order_id,
+                    "execution_time_ms": execution_time_ms,
+                    "result": result
+                }
+            else:
+                # Handle API failures
+                error_msg = "Unknown API error"
+                data = result.get("data", {})
+                statuses = data.get("statuses", [])
+                if statuses and "error" in statuses[0]:
+                    error_msg = statuses[0]["error"]
+                elif statuses and "status" in statuses[0] and statuses[0]["status"] == "failed":
+                    error_msg = statuses[0].get("error", "Order failed")
+
+                execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+                self._update_execution_stats(execution_time_ms, success=False)
+
+                return {
+                    "status": "failed",
+                    "error": error_msg,
+                    "execution_time_ms": execution_time_ms,
+                    "result": result
+                }
+
+        except Exception as e:
+            execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+            self._update_execution_stats(execution_time_ms, success=False)
+
+            logger.error(
+                "Single order execution failed",
+                error=str(e),
+                error_type=type(e).__name__,
+                order_data=order_data
+            )
+
+            return {
+                "status": "system_error",
+                "error": str(e),
+                "error_type": type(e).__name__,
+                "execution_time_ms": execution_time_ms
+            }
+
+    def _calculate_copy_size(self, original_size: str, copy_ratio: float) -> str:
+        """Calculate copy size with proper precision handling"""
+        try:
+            original_decimal = Decimal(str(original_size))
+            ratio_decimal = Decimal(str(copy_ratio))
+
+            copy_size = original_decimal * ratio_decimal
+
+            # Round to 5 decimal places (standard for crypto)
+            copy_size = copy_size.quantize(Decimal("0.00001"), rounding=ROUND_DOWN)
+
+            return str(copy_size)
+        except Exception as e:
+            logger.error("Error calculating copy size", error=str(e))
+            return "0.0"
+
+    def _prepare_copy_order(self, original_trade: Dict[str, Any], copy_ratio: float, follower_address: str) -> Dict[str, Any]:
+        """Prepare a copy order from original trade data"""
+        try:
+            # Calculate copy size
+            copy_size = self._calculate_copy_size(original_trade["sz"], copy_ratio)
+
+            copy_order = {
+                "coin": original_trade["coin"],
+                "side": original_trade["side"],
+                "sz": copy_size,
+                "px": original_trade.get("px", original_trade.get("limitPx")),
+                "user": follower_address
+            }
+
+            # Validate required fields
+            if not copy_order["coin"] or not copy_order["px"] or not copy_order["sz"]:
+                raise ValueError("Missing required order fields")
+
+            return copy_order
+        except Exception as e:
+            logger.error("Error preparing copy order", error=str(e))
+            raise OrderExecutionError(f"Failed to prepare copy order: {str(e)}")
 
     async def get_order_status(
         self, order_id: int, user_address: str
@@ -583,33 +711,57 @@ class OrderExecutor:
 
     def _validate_trade(
         self, trade_data: Dict[str, Any], risk_limits: Dict[str, Any]
-    ) -> Tuple[bool, str]:
+    ) -> Tuple[bool, Optional[str]]:
         """Validate trade against risk limits"""
         try:
-            # Check if asset is allowed
+            # Check required fields
             coin = trade_data.get("coin")
+            if not coin:
+                return False, "Missing required field: coin"
+
+            side = trade_data.get("side")
+            if not side:
+                return False, "Missing required field: side"
+
+            if side not in ["B", "A", "S"]:  # Buy, Ask (Sell), Sell
+                return False, "Invalid side. Must be 'B' (buy) or 'S'/'A' (sell)"
+
+            sz = trade_data.get("sz")
+            if not sz:
+                return False, "Missing required field: sz"
+
+            px = trade_data.get("px")
+            if not px:
+                return False, "Missing required field: px"
+
+            # Check blacklisted assets first
+            blacklisted_assets = risk_limits.get("blacklisted_assets", [])
+            if coin in blacklisted_assets:
+                return False, f"Asset {coin} is blacklisted"
+
+            # Check if asset is allowed
             allowed_assets = risk_limits.get("allowed_assets", [])
             if allowed_assets and coin not in allowed_assets:
-                return False, f"Asset {coin} not in allowed assets: {allowed_assets}"
+                return False, f"Asset {coin} not allowed. Allowed assets: {allowed_assets}"
 
             # Check position size limit
-            size = float(trade_data.get("sz", 0))
+            size = float(sz)
             max_position_size = float(
                 risk_limits.get("max_position_size", float("inf"))
             )
             if size > max_position_size:
-                return False, f"Position size {size} exceeds limit {max_position_size}"
+                return False, f"Position size {size} exceeds maximum allowed {max_position_size}"
 
             # Check minimum size
             if size <= 0:
-                return False, f"Invalid position size: {size}"
+                return False, f"Position size must be positive, got: {size}"
 
             # Check price validity
-            price = float(trade_data.get("px", 0))
+            price = float(px)
             if price <= 0:
-                return False, f"Invalid price: {price}"
+                return False, f"Price must be positive, got: {price}"
 
-            return True, ""
+            return True, None
 
         except (ValueError, TypeError) as e:
             return False, f"Validation error: {str(e)}"

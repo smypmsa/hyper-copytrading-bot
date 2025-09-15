@@ -13,9 +13,12 @@ from hyperliquid.utils import constants
 from hyperliquid.utils.error import ClientError
 from eth_account import Account
 
+# Import global rate limiter
+from src.utils.global_rate_limiter import get_global_rate_limiter, RateLimitTier
+
 # Import rate limiter components
 try:
-    from ..trading.advanced_rate_limiter import (
+    from src.trading.advanced_rate_limiter import (
         AdvancedRateLimiter,
         RateLimitConfig,
         BackoffStrategy,
@@ -694,19 +697,27 @@ class HyperliquidClient:
             raise TradingError(f"Failed to get recent trades: {str(e)}")
 
     async def test_connection(self) -> bool:
-        """Test connection to Hyperliquid API"""
-        try:
-            # Try to get meta info as a connection test
-            meta = await self.get_meta_info()
+        """Test connection to Hyperliquid API with global rate limiting"""
+        global_limiter = get_global_rate_limiter()
 
-            if meta and "universe" in meta:
-                logger.info(
-                    "Connection test successful", assets_count=len(meta["universe"])
-                )
-                return True
-            else:
-                logger.warning("Connection test failed - no meta data")
-                return False
+        try:
+            # Use global rate limiter for discovery-tier connection tests
+            async def _connection_test():
+                meta = await self.get_meta_info()
+                if meta and "universe" in meta:
+                    logger.info(
+                        "Connection test successful", assets_count=len(meta["universe"])
+                    )
+                    return True
+                else:
+                    logger.warning("Connection test failed - no meta data")
+                    return False
+
+            return await global_limiter.execute_with_rate_limit(
+                _connection_test,
+                tier=RateLimitTier.DISCOVERY,
+                timeout_seconds=15.0
+            )
 
         except Exception as e:
             logger.error("Connection test failed", error=str(e))

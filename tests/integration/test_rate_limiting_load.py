@@ -128,6 +128,7 @@ class TestRateLimitingLoad:
         )
 
     @pytest.mark.asyncio
+    @pytest.mark.rate_limit_aggressive
     async def test_concurrent_request_handling(self, rate_limiter):
         """Test handling of concurrent requests"""
         concurrent_requests = 20

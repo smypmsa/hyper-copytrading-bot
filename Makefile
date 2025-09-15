@@ -24,14 +24,26 @@ install-security: ## Install security scanning tools only
 install-prod: ## Install production dependencies only
 	uv sync --no-dev
 
-test: ## Run tests
-	uv run pytest tests/ -v
-
-test-integration: ## Run integration tests only
-	uv run pytest tests/integration/ -v -m integration
-
-test-unit: ## Run unit tests only
+test: ## Run tests (safe for rate limits)
 	uv run pytest tests/unit/ -v
+	@echo "⚠️  Skipping integration tests to avoid rate limits. Use 'make test-integration-safe' for API tests."
+
+test-unit: ## Run unit tests only (no API calls)
+	uv run pytest tests/unit/ -v -m "not rate_limit_aggressive"
+
+test-integration-safe: ## Run integration tests with rate limit protection
+	@echo "🐌 Running integration tests with rate limiting protection..."
+	uv run pytest tests/integration/ -v -m "integration and not rate_limit_aggressive" --maxfail=3 -x
+
+test-integration-aggressive: ## Run aggressive concurrent API tests (USE SPARINGLY)
+	@echo "🚨 WARNING: This will make many concurrent API calls and likely hit rate limits!"
+	@echo "   Only use for testing rate limit handling itself."
+	@read -p "Continue? [y/N]: " confirm && [ "$$confirm" = "y" ]
+	uv run pytest tests/integration/ -v -m "rate_limit_aggressive" --maxfail=1
+
+test-all: ## Run all tests including integration (CAREFUL: hits APIs)
+	@echo "⚠️  Running all tests - this hits real APIs and may trigger rate limits"
+	uv run pytest tests/ -v --maxfail=5 -x
 
 test-coverage: ## Run tests with coverage
 	uv run pytest tests/ --cov=src --cov-report=html --cov-report=term

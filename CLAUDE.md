@@ -298,14 +298,26 @@ class EncryptionManager:
             "expires_at": datetime.utcnow() + timedelta(days=60)
         }
 
-# Rate limiting and spam protection
-class RateLimiter:
+# Global rate limiting for API protection (IMPLEMENTED)
+from src.utils.global_rate_limiter import get_global_rate_limiter, RateLimitTier
+
+# Use global rate limiter for all API calls
+global_limiter = get_global_rate_limiter()
+
+# Apply proper tier-based rate limiting
+await global_limiter.execute_with_rate_limit(
+    api_call_function,
+    tier=RateLimitTier.CRITICAL  # or MONITORING or DISCOVERY
+)
+
+# Telegram spam protection (separate from API rate limiting)
+class TelegramRateLimiter:
     def __init__(self, redis_client):
         self.redis = redis_client
-    
-    async def check_rate_limit(self, user_id: int, action: str, 
+
+    async def check_rate_limit(self, user_id: int, action: str,
                               limit: int = 10, window: int = 60) -> bool:
-        key = f"rate_limit:{user_id}:{action}"
+        key = f"telegram_limit:{user_id}:{action}"
         current = await self.redis.incr(key)
         if current == 1:
             await self.redis.expire(key, window)
@@ -457,6 +469,156 @@ For detailed commands, see the `Makefile` in the project root.
 - [ ] Builder code integration generates revenue correctly
 - [ ] All tests pass including integration and performance benchmarks
 
+## 🚨 RATE LIMITING BEST PRACTICES
+
+### **CRITICAL UNDERSTANDING**
+
+Rate limits are **hard constraints**, not problems to solve. When you hit them:
+- **Your code is making too many requests**
+- **The exchange is protecting itself** (and you)
+- **You need to slow down, not retry faster**
+- **User experience suffers if not handled properly**
+
+### **What This Means for Developers**
+
+When rate limits are hit:
+1. **Order placement may be delayed** → Users see "processing" longer
+2. **Position updates become stale** → Dashboard shows outdated info
+3. **WebSocket reconnections slow down** → Real-time data gaps
+4. **System health checks fail** → False alarms in monitoring
+
+**Developer Response:**
+- **Accept the delay** - Don't try to "work around" rate limits
+- **Design for graceful degradation** - Show "Loading..." instead of errors
+- **Batch operations when possible** - 1 request for 10 positions vs 10 requests
+- **Cache aggressively** - Don't re-fetch data you already have
+- **Prioritize critical operations** - Orders > monitoring > discovery
+
+### **Global Rate Limiter Implementation**
+
+Use the implemented global rate limiter with proper tier prioritization:
+
+```python
+from src.utils.global_rate_limiter import get_global_rate_limiter, RateLimitTier
+
+global_limiter = get_global_rate_limiter()
+
+# Critical operations (orders, cancellations) - highest priority
+await global_limiter.execute_with_rate_limit(
+    place_order_func,
+    tier=RateLimitTier.CRITICAL
+)
+
+# Monitoring operations (position updates, fills) - medium priority
+await global_limiter.execute_with_rate_limit(
+    get_positions_func,
+    tier=RateLimitTier.MONITORING
+)
+
+# Discovery operations (market data, meta info) - lowest priority
+await global_limiter.execute_with_rate_limit(
+    get_market_data_func,
+    tier=RateLimitTier.DISCOVERY
+)
+```
+
+**Capacity Allocation:**
+- **Critical**: 40% of rate limit capacity reserved
+- **Monitoring**: 30% of rate limit capacity reserved
+- **Discovery**: 30% of rate limit capacity (lowest priority)
+
+### **Testing Strategy for Rate Limits**
+
+**Test Categories & Commands:**
+```bash
+# ✅ Safe - no API calls
+make test-unit
+
+# ✅ Safe - rate limit protected
+make test-integration-safe
+
+# ⚠️ Careful - hits APIs, may trigger limits
+make test-all
+
+# 🚨 WARNING - will hit rate limits! (use sparingly)
+make test-integration-aggressive
+```
+
+**Test Markers:**
+```python
+@pytest.mark.unit                    # No API calls
+@pytest.mark.integration             # Limited API calls
+@pytest.mark.rate_limit_aggressive   # Many API calls - run separately
+@pytest.mark.mock_only              # Never hit real APIs
+```
+
+**Daily Development Workflow:**
+1. **Write unit tests first** - validate logic without API calls
+2. **Use integration tests sparingly** - only when needed
+3. **Mock API responses** in development
+4. **Test against real API once** before committing
+
+### **Smart Retry Strategy**
+
+```python
+# ✅ CORRECT: Exponential backoff with jitter
+delays = [2, 4, 8, 16, 32]  # seconds
+await asyncio.sleep(delays[attempt] + random.uniform(-0.5, 0.5))
+
+# ❌ WRONG: Fixed delays or aggressive retries
+await asyncio.sleep(1)    # Too aggressive
+await asyncio.sleep(0.1)  # Way too aggressive
+```
+
+### **Monitoring Rate Limits**
+
+```python
+# Get rate limiter statistics
+stats = global_limiter.get_stats()
+
+# Monitor:
+# - tokens_available: Remaining capacity
+# - pending_requests: Queued operations
+# - tier_rejected: Operations blocked by rate limiting
+# - capacity_utilization: How much of limit we're using
+```
+
+**Key Alerts:**
+- Rate limit tier rejection rate > 5%
+- Capacity utilization > 80%
+- Circuit breaker opening repeatedly
+- API 429 errors despite global limiting
+
+### **Production Best Practices**
+
+**Error Handling:**
+```python
+try:
+    result = await global_limiter.execute_with_rate_limit(api_call)
+except TimeoutError:
+    # Rate limit capacity exhausted
+    logger.warning("Rate limit timeout - showing cached data")
+    return cached_result
+except RateLimitError:
+    # 429 from exchange despite our limiting
+    logger.error("Exchange rate limit hit - backing off")
+    await asyncio.sleep(10)
+    raise
+```
+
+**DON'T:**
+- Ignore rate limits and "hope for the best"
+- Use multiple rate limiters that don't coordinate
+- Retry 429 errors aggressively (makes it worse)
+- Run parallel tests that hit real APIs
+
+**DO:**
+- Respect rate limits as hard constraints
+- Use global coordination across all components
+- Implement exponential backoff with jitter
+- Mark aggressive tests and run separately
+- Share rate limiting context in tests
+
 ## 📝 CLAUDE CODE EXECUTION WORKFLOW
 
 ### Phase 1: Project Setup
@@ -486,14 +648,18 @@ make logs            # Monitor application logs
 
 ### Development Guidelines for Claude Code
 1. **Always use `make` commands** - Never run raw uv/python commands
-2. **Test each component in isolation** before integration
-3. **Use structured logging** with correlation IDs for debugging
-4. **Implement error handling** as you build, not as afterthought
-5. **Write tests first** for critical trading logic
-6. **Use type hints** throughout for better code reliability
-7. **Follow async/await patterns** for all I/O operations
-8. **Implement proper database transactions** for consistency
-9. **Use connection pooling** for database and Redis
-10. **Monitor performance metrics** from the start
+2. **Use `make test-unit` for daily development** - Avoid hitting real APIs
+3. **Apply global rate limiting** to all API calls with proper tier selection
+4. **Test each component in isolation** before integration
+5. **Use structured logging** with correlation IDs for debugging
+6. **Implement error handling** as you build, not as afterthought
+7. **Write tests first** for critical trading logic - use mocks for API calls
+8. **Use type hints** throughout for better code reliability
+9. **Follow async/await patterns** for all I/O operations
+10. **Implement proper database transactions** for consistency
+11. **Use connection pooling** for database and Redis
+12. **Monitor performance metrics** from the start
+13. **Mark aggressive tests** with `@pytest.mark.rate_limit_aggressive`
+14. **Cache API responses** to reduce request frequency
 
 ### Ready for Claude Code Implementation! 🚀
