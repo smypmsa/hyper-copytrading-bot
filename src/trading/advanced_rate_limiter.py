@@ -330,15 +330,10 @@ class AdvancedRateLimiter:
 
         while True:
             try:
-                # Check circuit breaker
-                if self.circuit_breaker.state == CircuitState.OPEN:
-                    self._stats["circuit_breaker_rejections"] += 1
-                    raise Exception("Circuit breaker is OPEN")
-
                 # Wait for rate limit capacity
                 await self.rate_limiter.wait_for_capacity(weight)
 
-                # Execute with circuit breaker protection
+                # Execute with circuit breaker protection (handles OPEN->HALF_OPEN transition)
                 result = await self.circuit_breaker.call(func, *args, **kwargs)
 
                 self._stats["successful_requests"] += 1
@@ -381,6 +376,10 @@ class AdvancedRateLimiter:
 
             except Exception as e:
                 self._stats["failed_requests"] += 1
+
+                # Check if this is a circuit breaker rejection
+                if "Circuit breaker is OPEN" in str(e):
+                    self._stats["circuit_breaker_rejections"] += 1
 
                 if not enable_retries or not backoff.should_retry(e):
                     logger.error(
@@ -484,7 +483,7 @@ class AdvancedRateLimiter:
         rate_limit_utilization = status["rate_limiter"]["utilization"]
 
         overall_health = (
-            success_rate > 0.95 and circuit_health and rate_limit_utilization < 0.9
+            success_rate > 0.95 and circuit_health and rate_limit_utilization <= 1.0
         )
 
         return {

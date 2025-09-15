@@ -480,7 +480,7 @@ class CopyTradingEngine:
             f"⚠️ Copy Trade Failed\n\n"
             f"Asset: {original['coin']}\n"
             f"Side: {'BUY' if original['side'] == 'B' else 'SELL'}\n"
-            f"Error: {result.get('error', 'Unknown error')}\n"
+            f"Error: {result.get('error', result.get('error_msg', 'Trading system error'))}\n"
             f"Status: {result.get('status', 'unknown')}\n\n"
             f"Please check your settings and try again."
         )

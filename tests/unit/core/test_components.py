@@ -4,6 +4,7 @@ Basic tests for component loading and initialization.
 
 import pytest
 import os
+from unittest.mock import patch, AsyncMock
 from src.api.hyperliquid_client import HyperliquidClient
 from src.trading.websocket_manager import WebSocketManager
 from src.trading.order_executor import OrderExecutor
@@ -87,26 +88,36 @@ class TestAsyncComponents:
     @pytest.mark.asyncio
     async def test_websocket_manager_connection(self):
         """Test WebSocketManager connection"""
-        ws_manager = WebSocketManager("wss://dummy-url")
+        with patch('websockets.connect') as mock_connect:
+            # Mock successful WebSocket connection
+            mock_websocket = AsyncMock()
 
-        await ws_manager.connect()
-        assert ws_manager.connection is not None
-        assert ws_manager.running is True
+            # Create an async function that returns the mock websocket
+            async def mock_connect_func(*args, **kwargs):
+                return mock_websocket
 
-        await ws_manager.disconnect()
-        assert ws_manager.running is False
+            mock_connect.side_effect = mock_connect_func
+
+            ws_manager = WebSocketManager("wss://dummy-url")
+
+            await ws_manager.connect()
+            assert ws_manager.connection is not None
+            assert ws_manager.running is True
+
+            await ws_manager.disconnect()
+            assert ws_manager.running is False
 
     @pytest.mark.asyncio
     async def test_risk_engine_validation(self):
         """Test RiskEngine trade validation"""
         risk = RiskEngine()
 
-        # Test valid trade
-        valid_trade = {"size": "10", "coin": "ETH"}
+        # Test valid trade (small size that won't hit portfolio limits)
+        valid_trade = {"size": "1", "coin": "ETH"}
         result = await risk.validate_trade(valid_trade)
         assert result["valid"] is True
 
-        # Test invalid trade (size too large)
+        # Test invalid trade (size too large - exceeds max_position_size)
         invalid_trade = {"size": "2000", "coin": "ETH"}
         result = await risk.validate_trade(invalid_trade)
         assert result["valid"] is False

@@ -133,6 +133,21 @@ class OrderExecutor:
             result = await self._execute_order_with_fast_retry(order_request)
             order_time = (asyncio.get_event_loop().time() - order_start) * 1000
 
+            # Check if we got an API error response
+            if result.get("status") == "error":
+                execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+                self._update_execution_stats(execution_time_ms, success=False)
+
+                return {
+                    "status": "failed",
+                    "error": result.get("error_msg", "API error"),
+                    "execution_time_ms": execution_time_ms,
+                    "rate_limit_time_ms": rate_limit_time,
+                    "order_time_ms": order_time,
+                    "original_trade": original_trade,
+                    "result": result,
+                }
+
             # Async order tracking (don't wait for it)
             if result.get("status") == "ok":
                 asyncio.create_task(
@@ -141,9 +156,9 @@ class OrderExecutor:
                     )
                 )
 
-            # Update stats (async to avoid blocking)
+            # Update stats
             execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
-            asyncio.create_task(self._async_update_stats(execution_time_ms, True))
+            self._update_execution_stats(execution_time_ms, success=True)
 
             return {
                 "status": "success",
@@ -272,10 +287,8 @@ class OrderExecutor:
             if result.get("status") == "ok":
                 return result
             else:
-                error_msg = (
-                    result.get("response", "Unknown error") if result else "No response"
-                )
-                raise TradingError(f"Order failed: {error_msg}")
+                error_msg = self._extract_detailed_error(result) if result else "No response from trading API"
+                raise TradingError(f"Order execution failed: {error_msg}")
 
         except RateLimitError as e:
             # Handle rate limit errors with specific backoff
@@ -323,13 +336,27 @@ class OrderExecutor:
                 if result.get("status") == "ok":
                     return result
                 else:
-                    error_msg = (
-                        result.get("response", "Unknown error")
-                        if result
-                        else "No response"
-                    )
-                    if attempt == max_attempts - 1:  # Last attempt
-                        raise TradingError(f"Order failed: {error_msg}")
+                    # Handle API error responses
+                    if result.get("status") == "error":
+                        # This is an API error response, not a system error
+                        data = result.get("data", {})
+                        statuses = data.get("statuses", [])
+                        error_msg = "API error"
+                        if statuses and "error" in statuses[0]:
+                            error_msg = statuses[0]["error"]
+                        elif statuses and statuses[0].get("status") == "failed":
+                            error_msg = statuses[0].get("error", "Order failed")
+
+                        # Return API error result that will be handled appropriately
+                        return {
+                            "status": "error",
+                            "data": result.get("data", {}),
+                            "error_msg": error_msg
+                        }
+                    else:
+                        error_msg = self._extract_detailed_error(result) if result else "No response from trading API"
+                        if attempt == max_attempts - 1:  # Last attempt
+                            raise TradingError(f"Order execution failed after {max_attempts} attempts: {error_msg}")
 
             except RateLimitError as e:
                 logger.warning(
@@ -499,8 +526,11 @@ class OrderExecutor:
 
         if stats["total_orders"] > 0:
             stats["success_rate"] = stats["successful_orders"] / stats["total_orders"]
-            # Add expected key for tests
-            stats["average_execution_time_ms"] = stats.get("average_latency_ms", 0)
+            # Calculate average execution time from total if available
+            if "total_execution_time_ms" in stats:
+                stats["average_execution_time_ms"] = stats["total_execution_time_ms"] / stats["total_orders"]
+            else:
+                stats["average_execution_time_ms"] = stats.get("average_latency_ms", 0)
         else:
             stats["success_rate"] = 0.0
             stats["average_execution_time_ms"] = 0
@@ -650,7 +680,14 @@ class OrderExecutor:
             # Round to 5 decimal places (standard for crypto)
             copy_size = copy_size.quantize(Decimal("0.00001"), rounding=ROUND_DOWN)
 
-            return str(copy_size)
+            # Convert to string and normalize format
+            result = str(copy_size)
+            if '.' in result:
+                # Remove trailing zeros but keep at least one decimal place if it was an integer result
+                result = result.rstrip('0')
+                if result.endswith('.'):
+                    result += '0'  # Keep one decimal place for integers like "1.0"
+            return result
         except Exception as e:
             logger.error("Error calculating copy size", error=str(e))
             return "0.0"
@@ -843,3 +880,37 @@ class OrderExecutor:
         finally:
             # Restore original client
             self.client = original_client
+
+    def _extract_detailed_error(self, result: Dict[str, Any]) -> str:
+        """Extract detailed error message from trading API response"""
+        if not result:
+            return "Empty response from trading API"
+
+        # Check for specific Hyperliquid error patterns
+        if "error" in result:
+            return f"Trading error: {result['error']}"
+
+        if "response" in result:
+            response = result["response"]
+            if isinstance(response, dict):
+                if "error" in response:
+                    return f"API error: {response['error']}"
+                if "message" in response:
+                    return f"API message: {response['message']}"
+                if "statuses" in response:
+                    # Check order statuses for specific error details
+                    statuses = response["statuses"]
+                    if isinstance(statuses, list) and statuses:
+                        for status in statuses:
+                            if "error" in status:
+                                return f"Order status error: {status['error']}"
+            else:
+                return f"API response: {response}"
+
+        # Check for status field
+        if "status" in result and result["status"] != "ok":
+            status = result["status"]
+            return f"Request failed with status: {status}"
+
+        # Fallback with full result for debugging
+        return f"Trading API error: {str(result)}"

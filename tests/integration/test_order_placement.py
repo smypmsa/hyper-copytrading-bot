@@ -128,8 +128,6 @@ async def test_order_placement():
             print("   ❌ Order size too small")
 
         # Test risk validation
-        from src.trading.order_executor import OrderExecutor
-
         temp_executor = OrderExecutor(client)
         risk_check = temp_executor._check_risk_limits(
             expected_copy_size, sample_trade, risk_limits

@@ -25,58 +25,41 @@ class TelegramBot:
         self.running = False
         self.handlers = None
 
-        # Only initialize bot if token is valid format
-        if (
-            self.token != "dummy_token"
-            and ":" in self.token
-            and len(self.token.split(":")) == 2
-        ):
-            try:
-                self.bot = Bot(token=token)
-                self.dp = Dispatcher(storage=MemoryStorage())
-                self.handlers = CommandHandlers(database_manager)
+        # Validate token format
+        if not token or ":" not in token or len(token.split(":")) != 2:
+            raise ValueError("Invalid Telegram bot token format. Expected format: 'bot_id:token'")
 
-                # Include handlers router
-                self.dp.include_router(self.handlers.get_router())
+        try:
+            self.bot = Bot(token=token)
+            self.dp = Dispatcher(storage=MemoryStorage())
+            self.handlers = CommandHandlers(database_manager)
 
-                logger.info(
-                    "Real Telegram bot initialized", token_preview=f"{token[:10]}..."
-                )
+            # Include handlers router
+            self.dp.include_router(self.handlers.get_router())
 
-            except Exception as e:
-                logger.warning(
-                    "Bot initialization failed, falling back to dummy mode",
-                    error=str(e),
-                )
-                self.bot = None
-                self.dp = None
+            logger.info(
+                "Telegram bot initialized", token_preview=f"{token[:10]}..."
+            )
+
+        except Exception as e:
+            logger.error("Bot initialization failed", error=str(e))
+            raise RuntimeError(f"Failed to initialize Telegram bot: {e}") from e
 
     async def start(self):
         """Start the telegram bot"""
-        logger.info("Starting Telegram bot", mode="real" if self.bot else "dummy")
+        logger.info("Starting Telegram bot")
         self.running = True
 
-        if self.bot and self.dp:
-            # Start real bot with polling
-            try:
-                logger.info("Starting bot polling...")
-                await self.dp.start_polling(self.bot, skip_updates=True)
+        if not self.bot or not self.dp:
+            raise RuntimeError("Telegram bot not properly initialized")
 
-            except Exception as e:
-                logger.error("Bot polling failed", error=str(e))
-                # Fall back to dummy mode
-                await self._dummy_mode()
-        else:
-            # Run in dummy mode
-            await self._dummy_mode()
+        try:
+            logger.info("Starting bot polling...")
+            await self.dp.start_polling(self.bot, skip_updates=True)
 
-    async def _dummy_mode(self):
-        """Run bot in dummy mode for testing"""
-        logger.info("Bot running in dummy mode")
-
-        while self.running:
-            await asyncio.sleep(5)
-            logger.debug("Bot dummy heartbeat")
+        except Exception as e:
+            logger.error("Bot polling failed", error=str(e))
+            raise RuntimeError(f"Failed to start Telegram bot: {e}") from e
 
     async def stop(self):
         """Stop the bot"""
@@ -94,7 +77,7 @@ class TelegramBot:
     ) -> bool:
         """Send notification to user"""
         if not self.bot:
-            logger.debug("Notification not sent - bot in dummy mode", user_id=user_id)
+            logger.error("Cannot send notification - bot not initialized", user_id=user_id)
             return False
 
         try:
@@ -113,8 +96,8 @@ class TelegramBot:
     ) -> int:
         """Broadcast message to multiple users"""
         if not self.bot:
-            logger.debug(
-                "Broadcast not sent - bot in dummy mode", user_count=len(user_ids)
+            logger.error(
+                "Cannot broadcast message - bot not initialized", user_count=len(user_ids)
             )
             return 0
 
@@ -138,7 +121,7 @@ class TelegramBot:
         """Get bot information"""
         return {
             "running": self.running,
-            "real_mode": self.bot is not None,
-            "token_set": bool(self.token and self.token != "dummy_token"),
+            "initialized": self.bot is not None,
+            "token_set": bool(self.token),
             "handlers_loaded": self.handlers is not None,
         }
