@@ -350,8 +350,14 @@ class TestAdvancedRateLimiter:
         assert call_count == 1  # Should not retry
 
     @pytest.mark.asyncio
-    async def test_circuit_breaker_integration(self, advanced_limiter):
+    async def test_circuit_breaker_integration(self):
         """Test circuit breaker integration"""
+        # Create limiter with low failure threshold for this test
+        limiter = AdvancedRateLimiter(
+            rate_config=RateLimitConfig(requests_per_second=10.0),
+            backoff_strategy=BackoffStrategy(initial_delay=0.05, max_retries=2),
+            circuit_config=CircuitBreakerConfig(failure_threshold=3, success_threshold=1, timeout=0.2),
+        )
 
         async def failing_func():
             raise Exception("Service unavailable")
@@ -359,15 +365,15 @@ class TestAdvancedRateLimiter:
         # Trigger enough failures to open circuit
         for _ in range(3):
             with pytest.raises(Exception):
-                await advanced_limiter.execute(failing_func, enable_retries=False)
+                await limiter.execute(failing_func, enable_retries=False)
 
         # Circuit should be open now
-        status = advanced_limiter.get_comprehensive_status()
+        status = limiter.get_comprehensive_status()
         assert status["circuit_breaker"]["state"] == "open"
 
         # Next call should fail fast
         with pytest.raises(Exception, match="Circuit breaker is OPEN"):
-            await advanced_limiter.execute(failing_func, enable_retries=False)
+            await limiter.execute(failing_func, enable_retries=False)
 
     @pytest.mark.asyncio
     async def test_rate_limiting_integration(self, advanced_limiter):

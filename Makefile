@@ -1,4 +1,4 @@
-.PHONY: help install install-dev install-test install-lint install-security install-prod test lint format clean build run deploy
+.PHONY: help install install-dev install-test install-lint install-security install-prod test test-unit test-integration test-all test-coverage test-quick test-api-only test-e2e test-aggressive test-benchmark test-help validate lint format clean build run deploy
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -24,29 +24,29 @@ install-security: ## Install security scanning tools only
 install-prod: ## Install production dependencies only
 	uv sync --no-dev
 
-test: ## Run tests (safe for rate limits)
-	uv run pytest tests/unit/ -v
-	@echo "⚠️  Skipping integration tests to avoid rate limits. Use 'make test-integration-safe' for API tests."
+test: ## Run unit tests only (no API calls)
+	uv run pytest tests/unit/ -v -m "unit and not api_call"
+	@echo "✅ Unit tests completed. Use 'make test-integration' for API tests."
 
 test-unit: ## Run unit tests only (no API calls)
-	uv run pytest tests/unit/ -v -m "not rate_limit_aggressive"
+	uv run pytest tests/unit/ -v -m "unit and not api_call"
 
-test-integration-safe: ## Run integration tests with rate limit protection
-	@echo "🐌 Running integration tests with rate limiting protection..."
+test-integration: ## Run integration tests with rate limit protection
+	@echo "🌐 Running integration tests with rate limiting protection..."
 	uv run pytest tests/integration/ -v -m "integration and not rate_limit_aggressive" --maxfail=3 -x
 
-test-integration-aggressive: ## Run aggressive concurrent API tests (USE SPARINGLY)
+test-aggressive: ## Run aggressive concurrent API tests (USE SPARINGLY)
 	@echo "🚨 WARNING: This will make many concurrent API calls and likely hit rate limits!"
 	@echo "   Only use for testing rate limit handling itself."
 	@read -p "Continue? [y/N]: " confirm && [ "$$confirm" = "y" ]
-	uv run pytest tests/integration/ -v -m "rate_limit_aggressive" --maxfail=1
+	uv run pytest tests/ -v -m "rate_limit_aggressive" --run-aggressive --maxfail=1
 
-test-all: ## Run all tests including integration (CAREFUL: hits APIs)
-	@echo "⚠️  Running all tests - this hits real APIs and may trigger rate limits"
-	uv run pytest tests/ -v --maxfail=5 -x
+test-all: ## Run all tests except aggressive ones (hits real APIs)
+	@echo "🧪 Running all tests except aggressive ones - this hits real APIs"
+	uv run pytest tests/ -v -m "not rate_limit_aggressive" --maxfail=5 -x
 
-test-coverage: ## Run tests with coverage
-	uv run pytest tests/ --cov=src --cov-report=html --cov-report=term
+test-coverage: ## Run unit and integration tests with coverage
+	uv run pytest tests/ -m "not rate_limit_aggressive" --cov=src --cov-report=html --cov-report=term
 
 lint: ## Run linting
 	uv run ruff check src/ tests/
@@ -86,6 +86,7 @@ stop: ## Stop all services
 restart: ## Restart all services
 	docker-compose restart
 
+# Database operations
 db-migrate: ## Run database migrations
 	uv run python -m src.database.migrations
 
@@ -93,9 +94,47 @@ db-reset: ## Reset database (development only)
 	rm -f hyperliquid_bot.db
 	uv run python -m src.database.migrations
 
-benchmark: ## Run performance benchmarks
+test-benchmark: ## Run performance benchmarks
 	uv run pytest tests/ -m benchmark --benchmark-only
+
+test-e2e: ## Run end-to-end tests
+	uv run pytest tests/e2e/ -v -m "e2e and not rate_limit_aggressive" --maxfail=2 -x
+
+test-quick: ## Run quick unit tests only (fastest)
+	uv run pytest tests/unit/ -v -m "unit and not slow and not api_call" -x
+
+test-api-only: ## Run only API-calling tests with rate limiting
+	uv run pytest tests/ -v -m "api_call and not rate_limit_aggressive" --maxfail=3
 
 security: ## Run security checks
 	uv run bandit -r src/
 	uv run safety check
+
+validate: ## Validate all code quality (lint + test + security)
+	@echo "🔍 Running complete validation pipeline..."
+	make lint
+	make test
+	make test-integration
+	make security
+	@echo "✅ All validation checks passed!"
+
+test-help: ## Show testing strategy and commands
+	@echo "🧪 Testing Strategy:"
+	@echo "  make test          - Unit tests only (fast, no API calls)"
+	@echo "  make test-quick    - Fastest unit tests only"
+	@echo "  make test-integration - Integration tests with rate limiting"
+	@echo "  make test-all      - All non-aggressive tests"
+	@echo "  make test-api-only - Only API-calling tests"
+	@echo "  make test-e2e      - End-to-end workflow tests"
+	@echo "  make test-coverage - All tests with coverage report"
+	@echo "  make test-aggressive - Aggressive rate limit tests (USE SPARINGLY)"
+	@echo "  make test-benchmark - Performance benchmarks"
+	@echo ""
+	@echo "🏷️  Test Markers:"
+	@echo "  unit             - Unit tests (no external dependencies)"
+	@echo "  integration      - Integration tests (real APIs)"
+	@echo "  e2e              - End-to-end tests"
+	@echo "  api_call         - Tests that make real API calls"
+	@echo "  rate_limit_aggressive - Tests that stress rate limits"
+	@echo "  slow             - Tests that take longer to run"
+	@echo "  benchmark        - Performance benchmark tests"

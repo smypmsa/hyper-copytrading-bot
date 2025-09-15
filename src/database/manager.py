@@ -703,6 +703,45 @@ class DatabaseManager:
             )
             raise DatabaseError(f"Failed to get user settings: {str(e)}")
 
+    async def get_risk_settings_dict(self, telegram_id: int) -> Dict[str, Any]:
+        """Get user risk settings with proper type conversion"""
+        try:
+            from decimal import Decimal
+
+            cursor = await self.connection.execute(
+                """
+                SELECT max_position_size, max_daily_loss, max_leverage
+                FROM user_settings
+                WHERE telegram_id = ?
+                """,
+                (telegram_id,),
+            )
+
+            row = await cursor.fetchone()
+            if not row:
+                # Return default settings with proper types
+                return {
+                    "max_position_size": Decimal("1000"),
+                    "max_daily_loss": Decimal("100"),
+                    "max_leverage": 5,
+                    "max_daily_trades": 50,
+                    "max_portfolio_exposure": Decimal("0.8"),
+                    "max_single_position_exposure": Decimal("5.1"),
+                }
+
+            return {
+                "max_position_size": Decimal(str(row[0])) if row[0] is not None else Decimal("1000"),
+                "max_daily_loss": Decimal(str(row[1])) if row[1] is not None else Decimal("100"),
+                "max_leverage": int(row[2]) if row[2] is not None else 5,
+                "max_daily_trades": 50,  # Default since not in DB schema yet
+                "max_portfolio_exposure": Decimal("0.8"),  # Default since not in DB schema yet
+                "max_single_position_exposure": Decimal("5.1"),  # Default since not in DB schema yet
+            }
+
+        except Exception as e:
+            logger.error("Get risk settings failed", telegram_id=telegram_id, error=str(e))
+            raise DatabaseError(f"Failed to get risk settings: {str(e)}")
+
     async def update_user_settings(
         self, telegram_id: int, settings: Dict[str, Any]
     ) -> bool:

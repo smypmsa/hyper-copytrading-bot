@@ -7,8 +7,8 @@ import asyncio
 import os
 import sys
 import tempfile
-from unittest.mock import AsyncMock
 from dotenv import load_dotenv
+from tests.utils.api_test_helpers import APITestSession
 
 # Add project root to Python path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -59,58 +59,48 @@ def test_config(encryption_key, temp_database):
     }
 
 
-# Component fixtures
+# Component fixtures - Real components only
 @pytest.fixture
-def mock_hyperliquid_client():
-    """Mock HyperliquidClient for testing"""
-    client = AsyncMock(spec=HyperliquidClient)
-    client.testnet = True
-    client.base_url = "https://api.hyperliquid-testnet.xyz"
-
-    # Mock common methods
-    client.test_connection.return_value = True
-    client.get_user_state.return_value = {
-        "assetPositions": [],
-        "crossMarginSummary": {"accountValue": "10000"},
-    }
-    client.get_market_data.return_value = {
-        "coin": "BTC",
-        "markPx": "50000",
-        "fundingRate": "0.0001",
-    }
-    client.get_meta_info.return_value = {
-        "universe": [
-            {"name": "BTC", "szDecimals": 5},
-            {"name": "ETH", "szDecimals": 5},
-            {"name": "SOL", "szDecimals": 3},
-        ]
-    }
-
-    return client
-
-
-@pytest.fixture
-def real_hyperliquid_client():
-    """Real HyperliquidClient for integration tests"""
+def hyperliquid_client():
+    """Real HyperliquidClient for testing"""
     return HyperliquidClient(testnet=True)
 
+@pytest.fixture
+def hyperliquid_client_with_keys():
+    """Real HyperliquidClient with test keys"""
+    from eth_account import Account
+    test_account = Account.create()
+    return HyperliquidClient(
+        api_key="test_key",
+        private_key=test_account.key.hex(),
+        testnet=True,
+    )
 
 @pytest.fixture
-def order_executor(mock_hyperliquid_client):
-    """OrderExecutor with mock client"""
-    return OrderExecutor(mock_hyperliquid_client, rate_limit_rps=5)
+async def api_test_session():
+    """API test session with rate limiting for integration tests"""
+    async with APITestSession() as session:
+        yield session
 
+@pytest.fixture
+def order_executor(hyperliquid_client):
+    """OrderExecutor with real client"""
+    return OrderExecutor(hyperliquid_client, rate_limit_rps=5)
 
 @pytest.fixture
 def websocket_manager():
     """WebSocketManager for testing"""
-    return WebSocketManager("wss://test-websocket-url")
-
+    return WebSocketManager("wss://api.hyperliquid-testnet.xyz/ws")
 
 @pytest.fixture
-def position_tracker(mock_hyperliquid_client):
-    """PositionTracker with mock client"""
-    return PositionTracker(mock_hyperliquid_client)
+def test_websocket_manager():
+    """WebSocketManager for unit testing (non-connecting)"""
+    return WebSocketManager("wss://test-websocket.example.com")
+
+@pytest.fixture
+def position_tracker(hyperliquid_client):
+    """PositionTracker with real client"""
+    return PositionTracker(hyperliquid_client)
 
 
 @pytest.fixture
@@ -208,10 +198,12 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "integration: mark test as an integration test")
     config.addinivalue_line("markers", "e2e: mark test as an end-to-end test")
     config.addinivalue_line("markers", "slow: mark test as slow running")
+    config.addinivalue_line("markers", "api_call: mark test as making real API calls")
+    config.addinivalue_line("markers", "rate_limit_aggressive: mark test as making many API calls")
 
 
 def pytest_collection_modifyitems(config, items):
-    """Automatically mark tests based on their location"""
+    """Automatically mark tests based on their location and patterns"""
     for item in items:
         # Mark tests based on directory
         if "unit" in str(item.fspath):
@@ -225,15 +217,37 @@ def pytest_collection_modifyitems(config, items):
         if asyncio.iscoroutinefunction(item.function):
             item.add_marker(pytest.mark.asyncio)
 
+        # Mark API-calling tests
+        if "with_api_rate_limiting" in str(item.function) or "api_call" in item.name:
+            item.add_marker(pytest.mark.api_call)
+
+        # Mark aggressive rate limit tests
+        if "aggressive" in item.name or "concurrent" in item.name:
+            item.add_marker(pytest.mark.rate_limit_aggressive)
+
+
+def pytest_addoption(parser):
+    """Add custom command line options"""
+    parser.addoption(
+        "--run-aggressive",
+        action="store_true",
+        default=False,
+        help="Run aggressive rate limit tests (not recommended for CI)"
+    )
+
 
 # Skip conditions
 def pytest_runtest_setup(item):
     """Setup conditions for test execution"""
-    # Skip integration tests if no API keys available
-    if "integration" in item.keywords:
-        api_key = os.getenv("HYPERLIQUID_API_KEY")
-        if not api_key or api_key == "test_key":
-            pytest.skip("Integration tests require real API credentials")
+    # Skip aggressive rate limit tests by default unless explicitly run
+    if "rate_limit_aggressive" in item.keywords:
+        if not item.config.getoption("--run-aggressive", default=False):
+            pytest.skip("Aggressive rate limit tests skipped (use --run-aggressive to enable)")
+
+    # Skip integration tests if no network connectivity test passes
+    if "integration" in item.keywords and "api_call" in item.keywords:
+        # Allow integration tests to run against testnet by default
+        pass
 
     # Skip E2E tests if specifically marked as requiring credentials
     if "e2e" in item.keywords and "real_credentials" in item.keywords:

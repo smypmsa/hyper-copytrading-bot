@@ -437,18 +437,28 @@ class RiskEngine:
         )
 
     async def update_daily_stats(
-        self, telegram_id: int, trade_data: Dict[str, Any]
+        self, telegram_id: int, trade_value_or_data, pnl: Decimal = None
     ) -> None:
         """Update daily trading statistics after trade execution"""
         try:
             daily_stats = await self._get_daily_stats(telegram_id)
 
-            size = Decimal(str(trade_data.get("size", 0)))
-            price = Decimal(str(trade_data.get("price", 0)))
-            pnl = Decimal(str(trade_data.get("pnl", 0)))
+            # Support both old and new calling conventions
+            if isinstance(trade_value_or_data, dict):
+                # Old format: update_daily_stats(telegram_id, trade_data)
+                trade_data = trade_value_or_data
+                size = Decimal(str(trade_data.get("size", 0)))
+                price = Decimal(str(trade_data.get("price", 0)))
+                trade_value = size * price
+                pnl = Decimal(str(trade_data.get("pnl", 0)))
+            else:
+                # New format: update_daily_stats(telegram_id, trade_value, pnl)
+                trade_value = trade_value_or_data
+                if pnl is None:
+                    pnl = Decimal("0")
 
             daily_stats.total_trades += 1
-            daily_stats.total_volume += size * price
+            daily_stats.total_volume += trade_value
             daily_stats.total_pnl += pnl
             daily_stats.max_loss = min(daily_stats.max_loss, pnl)
 
@@ -599,7 +609,7 @@ class RiskEngine:
 
     def get_risk_limits(self) -> Dict[str, Any]:
         """Get current default risk limits"""
-        return {k: str(v) for k, v in self.default_limits.items()}
+        return self.default_limits.copy()
 
     def update_position(
         self,
@@ -724,7 +734,7 @@ class RiskEngine:
         if user_id not in self.user_positions:
             return {
                 "size": Decimal("0"),
-                "side": None,
+                "side": "flat",
                 "avg_price": Decimal("0"),
                 "last_updated": None,
             }
@@ -732,21 +742,19 @@ class RiskEngine:
         if coin not in self.user_positions[user_id]:
             return {
                 "size": Decimal("0"),
-                "side": None,
+                "side": "flat",
                 "avg_price": Decimal("0"),
                 "last_updated": None,
             }
 
-        # Return position_tracker version which has raw B/S sides
-        if user_id in self.position_tracker and coin in self.position_tracker[user_id]:
-            return self.position_tracker[user_id][coin].copy()
-        else:
-            return {
-                "size": Decimal("0"),
-                "side": None,
-                "avg_price": Decimal("0"),
-                "last_updated": None,
-            }
+        # Return user_positions version which has normalized long/short/flat sides
+        position = self.user_positions[user_id][coin].copy()
+
+        # Ensure side is never None - default to flat
+        if position["side"] is None:
+            position["side"] = "flat"
+
+        return position
 
     def get_all_positions(self, user_id: str) -> Dict[str, Dict[str, Any]]:
         """Get all positions for a user"""
@@ -764,6 +772,11 @@ class RiskEngine:
                 "avg_price": Decimal("0"),
                 "last_updated": datetime.utcnow(),
             }
+
+            # Also clear from position_tracker for consistency
+            if user_id in self.position_tracker and coin in self.position_tracker[user_id]:
+                del self.position_tracker[user_id][coin]
+
             logger.info("Position cleared", user_id=user_id, coin=coin)
 
     def get_position_summary(self, user_id: str) -> Dict[str, Any]:

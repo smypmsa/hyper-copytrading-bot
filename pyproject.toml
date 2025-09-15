@@ -77,11 +77,17 @@ addopts = [
     "--cov-report=term-missing",
     "--cov-report=html",
     "--strict-markers",
+    "-v",
+    "--tb=short",
 ]
 markers = [
+    "unit: marks tests as unit tests",
     "integration: marks tests as integration tests",
-    "benchmark: marks tests as benchmark tests",
     "e2e: marks tests as end-to-end tests",
+    "benchmark: marks tests as benchmark tests",
+    "api_call: marks tests as making real API calls",
+    "rate_limit_aggressive: marks tests as making many concurrent API calls",
+    "slow: marks tests as slow running",
 ]
 
 [tool.coverage.run]
