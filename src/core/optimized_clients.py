@@ -1,10 +1,10 @@
 """
 Optimized clients for database and API operations with caching and connection pooling.
 """
+
 import asyncio
-from typing import Dict, List, Any, Optional, Union
+from typing import Dict, List, Any, Optional
 import structlog
-from datetime import datetime, timedelta
 
 from .cache_manager import CacheManager, cache_market_data, cache_database_queries
 from .performance_optimizer import (
@@ -13,7 +13,7 @@ from .performance_optimizer import (
     ConnectionPoolManager,
     QueryOptimizer,
     APIOptimizer,
-    monitor_performance
+    monitor_performance,
 )
 
 logger = structlog.get_logger()
@@ -34,7 +34,9 @@ class OptimizedDatabaseManager:
         cache_database_queries(self.cache_manager)
 
     @monitor_performance(PerformanceTracker(), "db_get_user")
-    async def get_user_by_telegram_id(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+    async def get_user_by_telegram_id(
+        self, telegram_id: int
+    ) -> Optional[Dict[str, Any]]:
         """Get user with caching"""
         cache_key = f"db_user:{telegram_id}"
 
@@ -108,8 +110,10 @@ class OptimizedDatabaseManager:
             await self.cache_manager.delete(key)
 
     # Delegate other methods to base manager
-    async def add_leader_subscription(self, user_id: int, leader_address: str) -> bool:
-        result = await self.base_db_manager.add_leader_subscription(user_id, leader_address)
+    async def add_leader_subscription(self, user_id: int, leader_address: str, copy_ratio: float = 0.1) -> bool:
+        result = await self.base_db_manager.add_leader_subscription(
+            user_id, leader_address, copy_ratio
+        )
 
         if result:
             # Invalidate relevant caches
@@ -118,8 +122,12 @@ class OptimizedDatabaseManager:
 
         return result
 
-    async def remove_leader_subscription(self, user_id: int, leader_address: str) -> bool:
-        result = await self.base_db_manager.remove_leader_subscription(user_id, leader_address)
+    async def remove_leader_subscription(
+        self, user_id: int, leader_address: str
+    ) -> bool:
+        result = await self.base_db_manager.remove_leader_subscription(
+            user_id, leader_address
+        )
 
         if result:
             # Invalidate relevant caches
@@ -141,9 +149,14 @@ class OptimizedDatabaseManager:
 
         return leaders
 
-    async def log_copy_trade(self, user_id: int, leader_address: str,
-                           original_trade: Dict[str, Any], executed_trade: Dict[str, Any],
-                           status: str) -> bool:
+    async def log_copy_trade(
+        self,
+        user_id: int,
+        leader_address: str,
+        original_trade: Dict[str, Any],
+        executed_trade: Dict[str, Any],
+        status: str,
+    ) -> bool:
         """Log trade and invalidate relevant caches"""
         result = await self.base_db_manager.log_copy_trade(
             user_id, leader_address, original_trade, executed_trade, status
@@ -155,10 +168,10 @@ class OptimizedDatabaseManager:
     async def get_performance_stats(self) -> Dict[str, Any]:
         """Get database performance statistics"""
         return {
-            'performance_stats': self.performance_tracker.get_stats(),
-            'slow_operations': self.performance_tracker.get_slow_operations(),
-            'cache_stats': await self.cache_manager.get_stats(),
-            'slow_queries': self.query_optimizer.get_slow_queries()
+            "performance_stats": self.performance_tracker.get_stats(),
+            "slow_operations": self.performance_tracker.get_slow_operations(),
+            "cache_stats": await self.cache_manager.get_stats(),
+            "slow_queries": self.query_optimizer.get_slow_queries(),
         }
 
     # Delegate remaining methods to base manager
@@ -187,7 +200,11 @@ class OptimizedHyperliquidClient:
 
     def _setup_connection_pools(self):
         """Setup optimized connection pools for Hyperliquid API"""
-        base_url = "https://api.hyperliquid-testnet.xyz" if self.base_client.testnet else "https://api.hyperliquid.xyz"
+        base_url = (
+            "https://api.hyperliquid-testnet.xyz"
+            if self.base_client.testnet
+            else "https://api.hyperliquid.xyz"
+        )
 
         self.connection_pool.configure_pool(
             "hyperliquid_main",
@@ -199,10 +216,10 @@ class OptimizedHyperliquidClient:
             keepalive_timeout=60,
             dns_cache_ttl=300,
             default_headers={
-                'User-Agent': 'Hyperliquid-Copy-Trading-Bot/1.0',
-                'Accept': 'application/json',
-                'Connection': 'keep-alive'
-            }
+                "User-Agent": "Hyperliquid-Copy-Trading-Bot/1.0",
+                "Accept": "application/json",
+                "Connection": "keep-alive",
+            },
         )
 
     @monitor_performance(PerformanceTracker(), "api_test_connection")
@@ -276,7 +293,9 @@ class OptimizedHyperliquidClient:
 
         return info
 
-    async def batch_get_market_data(self, coins: List[str]) -> Dict[str, Dict[str, Any]]:
+    async def batch_get_market_data(
+        self, coins: List[str]
+    ) -> Dict[str, Dict[str, Any]]:
         """Batch get market data with intelligent caching"""
         results = {}
         uncached_coins = []
@@ -312,17 +331,15 @@ class OptimizedHyperliquidClient:
         """Place order (no caching for write operations)"""
         async with PerformanceOptimizer(self.performance_tracker).track(
             "api_place_order",
-            coin=order_request.get('coin'),
-            side='buy' if order_request.get('is_buy') else 'sell'
+            coin=order_request.get("coin"),
+            side="buy" if order_request.get("is_buy") else "sell",
         ):
             return await self.base_client.place_order(order_request)
 
     async def cancel_order(self, order_id: int, coin: str) -> Dict[str, Any]:
         """Cancel order (no caching for write operations)"""
         async with PerformanceOptimizer(self.performance_tracker).track(
-            "api_cancel_order",
-            order_id=order_id,
-            coin=coin
+            "api_cancel_order", order_id=order_id, coin=coin
         ):
             return await self.base_client.cancel_order(order_id, coin)
 
@@ -362,7 +379,7 @@ class OptimizedHyperliquidClient:
         cache_keys = [
             f"user_state:{user_address}",
             f"open_orders:{user_address}",
-            f"fills:{user_address}"
+            f"fills:{user_address}",
         ]
 
         for key in cache_keys:
@@ -371,9 +388,11 @@ class OptimizedHyperliquidClient:
     async def get_performance_stats(self) -> Dict[str, Any]:
         """Get API performance statistics"""
         return {
-            'performance_stats': self.performance_tracker.get_stats(),
-            'slow_operations': self.performance_tracker.get_slow_operations(threshold_ms=1000),
-            'cache_stats': await self.cache_manager.get_stats()
+            "performance_stats": self.performance_tracker.get_stats(),
+            "slow_operations": self.performance_tracker.get_slow_operations(
+                threshold_ms=1000
+            ),
+            "cache_stats": await self.cache_manager.get_stats(),
         }
 
     async def cleanup(self):
@@ -402,23 +421,27 @@ class OptimizedOrderExecutor:
         self.processing_batch = False
 
     @monitor_performance(PerformanceTracker(), "execute_copy_trade")
-    async def execute_copy_trade(self, original_trade: Dict[str, Any],
-                               copy_ratio: float,
-                               follower_address: str,
-                               risk_limits: Dict[str, Any] = None) -> Dict[str, Any]:
+    async def execute_copy_trade(
+        self,
+        original_trade: Dict[str, Any],
+        copy_ratio: float,
+        follower_address: str,
+        risk_limits: Dict[str, Any] = None,
+    ) -> Dict[str, Any]:
         """Execute copy trade with performance tracking"""
         return await self.base_executor.execute_copy_trade(
             original_trade, copy_ratio, follower_address, risk_limits
         )
 
-    async def batch_execute_trades_optimized(self, trades: List[Dict[str, Any]],
-                                           max_concurrent: int = 5) -> List[Dict[str, Any]]:
+    async def batch_execute_trades_optimized(
+        self, trades: List[Dict[str, Any]], max_concurrent: int = 5
+    ) -> List[Dict[str, Any]]:
         """Optimized batch execution with intelligent concurrency control"""
 
         # Group trades by asset for better performance
         trades_by_asset = {}
         for i, trade in enumerate(trades):
-            asset = trade['original_trade'].get('coin', 'UNKNOWN')
+            asset = trade["original_trade"].get("coin", "UNKNOWN")
             if asset not in trades_by_asset:
                 trades_by_asset[asset] = []
             trades_by_asset[asset].append((i, trade))
@@ -427,7 +450,9 @@ class OptimizedOrderExecutor:
         all_results = [None] * len(trades)
 
         for asset, asset_trades in trades_by_asset.items():
-            logger.debug("Executing trades for asset", asset=asset, count=len(asset_trades))
+            logger.debug(
+                "Executing trades for asset", asset=asset, count=len(asset_trades)
+            )
 
             # Create semaphore for this asset group
             semaphore = asyncio.Semaphore(min(max_concurrent, len(asset_trades)))
@@ -439,7 +464,7 @@ class OptimizedOrderExecutor:
                         trade_data["original_trade"],
                         trade_data["copy_ratio"],
                         trade_data["follower_address"],
-                        trade_data.get("risk_limits")
+                        trade_data.get("risk_limits"),
                     )
 
             # Execute all trades for this asset
@@ -459,7 +484,7 @@ class OptimizedOrderExecutor:
                 all_results[i] = {
                     "status": "execution_error",
                     "error": "Failed to execute trade",
-                    "trade_index": i
+                    "trade_index": i,
                 }
 
         return all_results
@@ -469,9 +494,9 @@ class OptimizedOrderExecutor:
         base_stats = self.base_executor.get_execution_stats()
 
         return {
-            'base_stats': base_stats,
-            'performance_stats': self.performance_tracker.get_stats(),
-            'slow_operations': self.performance_tracker.get_slow_operations()
+            "base_stats": base_stats,
+            "performance_stats": self.performance_tracker.get_stats(),
+            "slow_operations": self.performance_tracker.get_slow_operations(),
         }
 
     # Delegate other methods to base executor
@@ -480,7 +505,9 @@ class OptimizedOrderExecutor:
         return getattr(self.base_executor, name)
 
 
-async def create_optimized_clients(base_db_manager, base_hyperliquid_client, base_order_executor):
+async def create_optimized_clients(
+    base_db_manager, base_hyperliquid_client, base_order_executor
+):
     """Factory function to create optimized clients with shared caching"""
 
     # Create shared cache manager
@@ -488,7 +515,9 @@ async def create_optimized_clients(base_db_manager, base_hyperliquid_client, bas
 
     # Create optimized clients
     optimized_db = OptimizedDatabaseManager(base_db_manager, cache_manager)
-    optimized_client = OptimizedHyperliquidClient(base_hyperliquid_client, cache_manager)
+    optimized_client = OptimizedHyperliquidClient(
+        base_hyperliquid_client, cache_manager
+    )
     optimized_executor = OptimizedOrderExecutor(base_order_executor, cache_manager)
 
     return optimized_db, optimized_client, optimized_executor, cache_manager

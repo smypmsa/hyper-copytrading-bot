@@ -1,17 +1,18 @@
 """
 Tests for monitoring and alerting system.
 """
+
 import pytest
-import asyncio
-from unittest.mock import AsyncMock, patch
-from datetime import datetime, timedelta
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-from monitoring.health import HealthChecker, HealthMonitor, HealthStatus
-from monitoring.metrics import MetricsCollector, CounterMetric, GaugeMetric, HistogramMetric
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from monitoring.health import HealthChecker, HealthMonitor
+from monitoring.metrics import (
+    MetricsCollector,
+)
 from monitoring.alerts import AlertManager, Alert, AlertSeverity, AlertStatus
 
 
@@ -31,6 +32,7 @@ class TestHealthMonitor:
     @pytest.mark.asyncio
     async def test_health_check_registration(self, health_monitor):
         """Test registering health checks"""
+
         async def mock_check():
             return {"status": "healthy", "response_time": 100}
 
@@ -40,6 +42,7 @@ class TestHealthMonitor:
     @pytest.mark.asyncio
     async def test_service_health_check(self, health_monitor):
         """Test individual service health check"""
+
         async def healthy_service():
             return {"status": "healthy", "latency": 50}
 
@@ -60,6 +63,7 @@ class TestHealthMonitor:
     @pytest.mark.asyncio
     async def test_health_check_exception_handling(self, health_monitor):
         """Test handling of exceptions in health checks"""
+
         async def failing_service():
             raise Exception("Service crashed")
 
@@ -69,11 +73,14 @@ class TestHealthMonitor:
 
         assert result["overall_status"] == "unhealthy"
         assert result["services"]["failing_service"]["status"] == "unhealthy"
-        assert "Service crashed" in result["services"]["failing_service"]["error_message"]
+        assert (
+            "Service crashed" in result["services"]["failing_service"]["error_message"]
+        )
 
     @pytest.mark.asyncio
     async def test_health_history_tracking(self, health_monitor):
         """Test health history tracking"""
+
         async def test_service():
             return {"status": "healthy"}
 
@@ -83,7 +90,9 @@ class TestHealthMonitor:
         for _ in range(3):
             await health_monitor.check_all_services()
 
-        history = await health_monitor.get_service_health_history("test_service", hours=1)
+        history = await health_monitor.get_service_health_history(
+            "test_service", hours=1
+        )
         assert len(history) == 3
 
     @pytest.mark.asyncio
@@ -104,7 +113,9 @@ class TestHealthMonitor:
         for _ in range(4):
             await health_monitor.check_all_services()
 
-        metrics = await health_monitor.get_service_metrics("alternating_service", hours=1)
+        metrics = await health_monitor.get_service_metrics(
+            "alternating_service", hours=1
+        )
 
         assert metrics["total_checks"] == 4
         assert metrics["failed_checks"] == 2
@@ -167,6 +178,7 @@ class TestMetricsCollector:
         with metrics_collector.time_operation("test_operation"):
             # Simulate some work
             import time
+
             time.sleep(0.01)
 
         summary = metrics_collector.get_metric_summary()
@@ -226,7 +238,7 @@ class TestAlertManager:
             description="This is a test alert",
             severity=AlertSeverity.HIGH,
             source="test",
-            tags=["testing"]
+            tags=["testing"],
         )
 
         assert alert.title == "Test Alert"
@@ -241,7 +253,7 @@ class TestAlertManager:
         alert = await alert_manager.create_alert(
             title="Test Alert",
             description="Test description",
-            severity=AlertSeverity.MEDIUM
+            severity=AlertSeverity.MEDIUM,
         )
 
         alert_id = alert.id
@@ -272,7 +284,7 @@ class TestAlertManager:
             description="Test description",
             severity=AlertSeverity.HIGH,
             source="test",
-            tags=["tag1", "tag2"]
+            tags=["tag1", "tag2"],
         )
 
         alert_dict = alert.to_dict()
@@ -286,9 +298,15 @@ class TestAlertManager:
     async def test_multiple_alerts_management(self, alert_manager):
         """Test managing multiple alerts"""
         # Create multiple alerts
-        alert1 = await alert_manager.create_alert("Alert 1", "Description 1", AlertSeverity.HIGH)
-        alert2 = await alert_manager.create_alert("Alert 2", "Description 2", AlertSeverity.CRITICAL)
-        alert3 = await alert_manager.create_alert("Alert 3", "Description 3", AlertSeverity.LOW)
+        alert1 = await alert_manager.create_alert(
+            "Alert 1", "Description 1", AlertSeverity.HIGH
+        )
+        alert2 = await alert_manager.create_alert(
+            "Alert 2", "Description 2", AlertSeverity.CRITICAL
+        )
+        alert3 = await alert_manager.create_alert(
+            "Alert 3", "Description 3", AlertSeverity.LOW
+        )
 
         # Check we have 3 active alerts
         active_alerts = alert_manager.get_active_alerts()
@@ -312,7 +330,7 @@ class TestIntegratedMonitoring:
         return {
             "health_checker": HealthChecker(),
             "metrics_collector": MetricsCollector(),
-            "alert_manager": AlertManager()
+            "alert_manager": AlertManager(),
         }
 
     @pytest.mark.asyncio
@@ -338,7 +356,7 @@ class TestIntegratedMonitoring:
                 title="Health Check Failed",
                 description="System health check indicates unhealthy state",
                 severity=AlertSeverity.HIGH,
-                source="health_monitor"
+                source="health_monitor",
             )
 
         # Verify the workflow worked
@@ -365,7 +383,9 @@ class TestIntegratedMonitoring:
         duration = (end_time - start_time) * 1000  # Convert to milliseconds
 
         # Should complete 1000 operations in less than 100ms
-        assert duration < 100, f"Monitoring operations took {duration}ms, which is too slow"
+        assert duration < 100, (
+            f"Monitoring operations took {duration}ms, which is too slow"
+        )
 
 
 if __name__ == "__main__":

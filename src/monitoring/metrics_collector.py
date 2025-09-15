@@ -1,6 +1,7 @@
 """
 Performance metrics collection and analysis.
 """
+
 import asyncio
 import time
 import psutil
@@ -16,6 +17,7 @@ logger = structlog.get_logger()
 @dataclass
 class MetricPoint:
     """Single metric data point"""
+
     timestamp: datetime
     value: float
     tags: Dict[str, str] = None
@@ -49,7 +51,7 @@ class MetricsCollector:
         # Start collection tasks
         tasks = [
             asyncio.create_task(self._collect_system_metrics()),
-            asyncio.create_task(self._cleanup_old_metrics())
+            asyncio.create_task(self._cleanup_old_metrics()),
         ]
 
         try:
@@ -66,22 +68,20 @@ class MetricsCollector:
 
     def record_metric(self, name: str, value: float, tags: Dict[str, str] = None):
         """Record a custom metric"""
-        point = MetricPoint(
-            timestamp=datetime.utcnow(),
-            value=value,
-            tags=tags or {}
-        )
+        point = MetricPoint(timestamp=datetime.utcnow(), value=value, tags=tags or {})
 
         self.metrics[name].append(point)
         self._cleanup_metric(name)
 
         logger.debug("Metric recorded", name=name, value=value, tags=tags)
 
-    def record_counter(self, name: str, increment: int = 1, tags: Dict[str, str] = None):
+    def record_counter(
+        self, name: str, increment: int = 1, tags: Dict[str, str] = None
+    ):
         """Record a counter metric"""
         # Get latest value or start at 0
         latest = self.get_latest_metric(name)
-        current_value = latest['value'] if latest else 0
+        current_value = latest["value"] if latest else 0
 
         self.record_metric(name, current_value + increment, tags)
 
@@ -100,10 +100,10 @@ class MetricsCollector:
 
         latest = self.metrics[name][-1]
         return {
-            'name': name,
-            'value': latest.value,
-            'timestamp': latest.timestamp.isoformat(),
-            'tags': latest.tags
+            "name": name,
+            "value": latest.value,
+            "timestamp": latest.timestamp.isoformat(),
+            "tags": latest.tags,
         }
 
     def get_metric_history(self, name: str, hours: int = 1) -> List[Dict[str, Any]]:
@@ -116,11 +116,13 @@ class MetricsCollector:
 
         for point in self.metrics[name]:
             if point.timestamp > cutoff_time:
-                points.append({
-                    'timestamp': point.timestamp.isoformat(),
-                    'value': point.value,
-                    'tags': point.tags
-                })
+                points.append(
+                    {
+                        "timestamp": point.timestamp.isoformat(),
+                        "value": point.value,
+                        "tags": point.tags,
+                    }
+                )
 
         return points
 
@@ -129,21 +131,21 @@ class MetricsCollector:
         history = self.get_metric_history(name, hours)
 
         if not history:
-            return {'name': name, 'count': 0}
+            return {"name": name, "count": 0}
 
-        values = [point['value'] for point in history]
+        values = [point["value"] for point in history]
 
         return {
-            'name': name,
-            'count': len(values),
-            'min': min(values),
-            'max': max(values),
-            'avg': sum(values) / len(values),
-            'latest': values[-1],
-            'first': values[0],
-            'change': values[-1] - values[0] if len(values) > 1 else 0,
-            'time_range_hours': hours,
-            'data_points': len(values)
+            "name": name,
+            "count": len(values),
+            "min": min(values),
+            "max": max(values),
+            "avg": sum(values) / len(values),
+            "latest": values[-1],
+            "first": values[0],
+            "change": values[-1] - values[0] if len(values) > 1 else 0,
+            "time_range_hours": hours,
+            "data_points": len(values),
         }
 
     async def _collect_system_metrics(self):
@@ -152,46 +154,54 @@ class MetricsCollector:
             try:
                 # CPU metrics
                 cpu_percent = self.process.cpu_percent()
-                self.record_gauge('system_cpu_percent', cpu_percent)
+                self.record_gauge("system_cpu_percent", cpu_percent)
 
                 # Memory metrics
                 memory_info = self.process.memory_info()
-                self.record_gauge('system_memory_rss_mb', memory_info.rss / 1024 / 1024)
-                self.record_gauge('system_memory_vms_mb', memory_info.vms / 1024 / 1024)
+                self.record_gauge("system_memory_rss_mb", memory_info.rss / 1024 / 1024)
+                self.record_gauge("system_memory_vms_mb", memory_info.vms / 1024 / 1024)
 
                 # System memory
                 system_memory = psutil.virtual_memory()
-                self.record_gauge('system_memory_percent', system_memory.percent)
-                self.record_gauge('system_memory_available_mb', system_memory.available / 1024 / 1024)
+                self.record_gauge("system_memory_percent", system_memory.percent)
+                self.record_gauge(
+                    "system_memory_available_mb", system_memory.available / 1024 / 1024
+                )
 
                 # Disk I/O
                 io_counters = self.process.io_counters()
-                self.record_gauge('system_disk_read_mb', io_counters.read_bytes / 1024 / 1024)
-                self.record_gauge('system_disk_write_mb', io_counters.write_bytes / 1024 / 1024)
+                self.record_gauge(
+                    "system_disk_read_mb", io_counters.read_bytes / 1024 / 1024
+                )
+                self.record_gauge(
+                    "system_disk_write_mb", io_counters.write_bytes / 1024 / 1024
+                )
 
                 # Network connections
                 connections = len(self.process.connections())
-                self.record_gauge('system_connections', connections)
+                self.record_gauge("system_connections", connections)
 
                 # Thread count
                 thread_count = self.process.num_threads()
-                self.record_gauge('system_threads', thread_count)
+                self.record_gauge("system_threads", thread_count)
 
                 # File descriptors (Unix only)
                 try:
                     fd_count = self.process.num_fds()
-                    self.record_gauge('system_file_descriptors', fd_count)
+                    self.record_gauge("system_file_descriptors", fd_count)
                 except AttributeError:
                     pass  # Windows doesn't have this
 
                 # Uptime
                 uptime_seconds = (datetime.utcnow() - self.start_time).total_seconds()
-                self.record_gauge('system_uptime_seconds', uptime_seconds)
+                self.record_gauge("system_uptime_seconds", uptime_seconds)
 
-                logger.debug("System metrics collected",
-                           cpu_percent=cpu_percent,
-                           memory_mb=memory_info.rss / 1024 / 1024,
-                           connections=connections)
+                logger.debug(
+                    "System metrics collected",
+                    cpu_percent=cpu_percent,
+                    memory_mb=memory_info.rss / 1024 / 1024,
+                    connections=connections,
+                )
 
                 await asyncio.sleep(self.collection_interval)
 
@@ -225,29 +235,28 @@ class MetricsCollector:
             cutoff_time = datetime.utcnow() - timedelta(hours=self.retention_hours)
 
         if name in self.metrics:
-            while (self.metrics[name] and
-                   self.metrics[name][0].timestamp < cutoff_time):
+            while self.metrics[name] and self.metrics[name][0].timestamp < cutoff_time:
                 self.metrics[name].popleft()
 
     def get_all_metrics_summary(self) -> Dict[str, Any]:
         """Get summary of all collected metrics"""
         summary = {
-            'total_metrics': len(self.metrics),
-            'collection_running': self.running,
-            'uptime_seconds': (datetime.utcnow() - self.start_time).total_seconds(),
-            'retention_hours': self.retention_hours,
-            'collection_interval_seconds': self.collection_interval,
-            'metrics': {}
+            "total_metrics": len(self.metrics),
+            "collection_running": self.running,
+            "uptime_seconds": (datetime.utcnow() - self.start_time).total_seconds(),
+            "retention_hours": self.retention_hours,
+            "collection_interval_seconds": self.collection_interval,
+            "metrics": {},
         }
 
         # Get latest values for all metrics
         for name in self.metrics.keys():
             latest = self.get_latest_metric(name)
             if latest:
-                summary['metrics'][name] = {
-                    'latest_value': latest['value'],
-                    'latest_timestamp': latest['timestamp'],
-                    'data_points': len(self.metrics[name])
+                summary["metrics"][name] = {
+                    "latest_value": latest["value"],
+                    "latest_timestamp": latest["timestamp"],
+                    "data_points": len(self.metrics[name]),
                 }
 
         return summary
@@ -255,57 +264,59 @@ class MetricsCollector:
     def get_performance_report(self) -> Dict[str, Any]:
         """Generate comprehensive performance report"""
         report = {
-            'timestamp': datetime.utcnow().isoformat(),
-            'uptime_seconds': (datetime.utcnow() - self.start_time).total_seconds(),
-            'system_performance': {},
-            'application_metrics': {}
+            "timestamp": datetime.utcnow().isoformat(),
+            "uptime_seconds": (datetime.utcnow() - self.start_time).total_seconds(),
+            "system_performance": {},
+            "application_metrics": {},
         }
 
         # System performance analysis
         system_metrics = [
-            'system_cpu_percent',
-            'system_memory_percent',
-            'system_memory_rss_mb',
-            'system_connections',
-            'system_threads'
+            "system_cpu_percent",
+            "system_memory_percent",
+            "system_memory_rss_mb",
+            "system_connections",
+            "system_threads",
         ]
 
         for metric in system_metrics:
             stats = self.get_metric_stats(metric, hours=1)
-            if stats['count'] > 0:
-                report['system_performance'][metric] = stats
+            if stats["count"] > 0:
+                report["system_performance"][metric] = stats
 
         # Application metrics analysis
-        app_metrics = [name for name in self.metrics.keys() if not name.startswith('system_')]
+        app_metrics = [
+            name for name in self.metrics.keys() if not name.startswith("system_")
+        ]
 
         for metric in app_metrics:
             stats = self.get_metric_stats(metric, hours=1)
-            if stats['count'] > 0:
-                report['application_metrics'][metric] = stats
+            if stats["count"] > 0:
+                report["application_metrics"][metric] = stats
 
         # Performance warnings
         warnings = []
 
         # Check high CPU usage
-        if 'system_cpu_percent' in report['system_performance']:
-            cpu_avg = report['system_performance']['system_cpu_percent']['avg']
+        if "system_cpu_percent" in report["system_performance"]:
+            cpu_avg = report["system_performance"]["system_cpu_percent"]["avg"]
             if cpu_avg > 80:
                 warnings.append(f"High CPU usage: {cpu_avg:.1f}%")
 
         # Check high memory usage
-        if 'system_memory_percent' in report['system_performance']:
-            mem_avg = report['system_performance']['system_memory_percent']['avg']
+        if "system_memory_percent" in report["system_performance"]:
+            mem_avg = report["system_performance"]["system_memory_percent"]["avg"]
             if mem_avg > 85:
                 warnings.append(f"High memory usage: {mem_avg:.1f}%")
 
         # Check connection count
-        if 'system_connections' in report['system_performance']:
-            conn_max = report['system_performance']['system_connections']['max']
+        if "system_connections" in report["system_performance"]:
+            conn_max = report["system_performance"]["system_connections"]["max"]
             if conn_max > 100:
                 warnings.append(f"High connection count: {conn_max}")
 
-        report['warnings'] = warnings
-        report['health_score'] = self._calculate_health_score(report)
+        report["warnings"] = warnings
+        report["health_score"] = self._calculate_health_score(report)
 
         return report
 
@@ -314,49 +325,54 @@ class MetricsCollector:
         score = 100.0
 
         # Penalize high resource usage
-        if 'system_cpu_percent' in report['system_performance']:
-            cpu_avg = report['system_performance']['system_cpu_percent']['avg']
+        if "system_cpu_percent" in report["system_performance"]:
+            cpu_avg = report["system_performance"]["system_cpu_percent"]["avg"]
             if cpu_avg > 50:
                 score -= (cpu_avg - 50) * 0.5
 
-        if 'system_memory_percent' in report['system_performance']:
-            mem_avg = report['system_performance']['system_memory_percent']['avg']
+        if "system_memory_percent" in report["system_performance"]:
+            mem_avg = report["system_performance"]["system_memory_percent"]["avg"]
             if mem_avg > 70:
                 score -= (mem_avg - 70) * 0.7
 
         # Penalize warnings
-        score -= len(report['warnings']) * 10
+        score -= len(report["warnings"]) * 10
 
         return max(0.0, min(100.0, score))
 
-    def export_metrics(self, format: str = 'json') -> str:
+    def export_metrics(self, format: str = "json") -> str:
         """Export metrics in various formats"""
-        if format == 'json':
+        if format == "json":
             import json
+
             data = {}
             for name, points in self.metrics.items():
                 data[name] = [
                     {
-                        'timestamp': point.timestamp.isoformat(),
-                        'value': point.value,
-                        'tags': point.tags
+                        "timestamp": point.timestamp.isoformat(),
+                        "value": point.value,
+                        "tags": point.tags,
                     }
                     for point in points
                 ]
             return json.dumps(data, indent=2)
 
-        elif format == 'csv':
+        elif format == "csv":
             import csv
             import io
 
             output = io.StringIO()
             writer = csv.writer(output)
-            writer.writerow(['metric_name', 'timestamp', 'value', 'tags'])
+            writer.writerow(["metric_name", "timestamp", "value", "tags"])
 
             for name, points in self.metrics.items():
                 for point in points:
-                    tags_str = ','.join(f"{k}={v}" for k, v in (point.tags or {}).items())
-                    writer.writerow([name, point.timestamp.isoformat(), point.value, tags_str])
+                    tags_str = ",".join(
+                        f"{k}={v}" for k, v in (point.tags or {}).items()
+                    )
+                    writer.writerow(
+                        [name, point.timestamp.isoformat(), point.value, tags_str]
+                    )
 
             return output.getvalue()
 
@@ -368,7 +384,9 @@ class MetricsCollector:
 class MetricsTimer:
     """Context manager for timing operations"""
 
-    def __init__(self, collector: MetricsCollector, metric_name: str, tags: Dict[str, str] = None):
+    def __init__(
+        self, collector: MetricsCollector, metric_name: str, tags: Dict[str, str] = None
+    ):
         self.collector = collector
         self.metric_name = metric_name
         self.tags = tags or {}

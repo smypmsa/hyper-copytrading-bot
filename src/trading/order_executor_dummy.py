@@ -1,17 +1,24 @@
 """
 Order executor for copy trading.
 """
+
 import asyncio
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 from decimal import Decimal, ROUND_DOWN
 import structlog
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import (
+    retry,
+    stop_after_attempt,
+    wait_exponential,
+    retry_if_exception_type,
+)
 
 logger = structlog.get_logger()
 
 
 class OrderExecutionError(Exception):
     """Order execution specific error"""
+
     pass
 
 
@@ -27,12 +34,12 @@ class OrderExecutor:
             "total_orders": 0,
             "successful_orders": 0,
             "failed_orders": 0,
-            "average_latency_ms": 0
+            "average_latency_ms": 0,
         }
 
-    async def execute_copy_trade(self, original_trade: Dict[str, Any],
-                               copy_ratio: float,
-                               follower_address: str) -> Dict[str, Any]:
+    async def execute_copy_trade(
+        self, original_trade: Dict[str, Any], copy_ratio: float, follower_address: str
+    ) -> Dict[str, Any]:
         """Execute a copy trade based on leader's trade"""
         start_time = asyncio.get_event_loop().time()
 
@@ -42,7 +49,7 @@ class OrderExecutor:
             copy_size = original_size * Decimal(str(copy_ratio))
 
             # Round down to avoid over-sizing
-            copy_size = copy_size.quantize(Decimal('0.00001'), rounding=ROUND_DOWN)
+            copy_size = copy_size.quantize(Decimal("0.00001"), rounding=ROUND_DOWN)
 
             # Build order request
             order_request = {
@@ -51,14 +58,16 @@ class OrderExecutor:
                 "sz": str(copy_size),
                 "limit_px": original_trade.get("px", original_trade.get("limitPx")),
                 "order_type": {"limit": {"tif": "Gtc"}},
-                "reduce_only": False
+                "reduce_only": False,
             }
 
-            logger.info("Executing copy trade",
-                       original_size=str(original_size),
-                       copy_size=str(copy_size),
-                       copy_ratio=copy_ratio,
-                       coin=original_trade["coin"])
+            logger.info(
+                "Executing copy trade",
+                original_size=str(original_size),
+                copy_size=str(copy_size),
+                copy_ratio=copy_ratio,
+                coin=original_trade["coin"],
+            )
 
             # Execute order with retry logic
             result = await self._execute_order_with_retry(order_request)
@@ -69,34 +78,42 @@ class OrderExecutor:
 
             return {
                 "status": "success",
-                "order_id": result.get("response", {}).get("data", {}).get("statuses", [{}])[0].get("resting", {}).get("oid"),
+                "order_id": result.get("response", {})
+                .get("data", {})
+                .get("statuses", [{}])[0]
+                .get("resting", {})
+                .get("oid"),
                 "executed_size": str(copy_size),
                 "execution_time_ms": execution_time_ms,
-                "original_trade": original_trade
+                "original_trade": original_trade,
             }
 
         except Exception as e:
             execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
             self._update_execution_stats(execution_time_ms, success=False)
 
-            logger.error("Copy trade execution failed",
-                        error=str(e),
-                        original_trade=original_trade,
-                        copy_ratio=copy_ratio)
+            logger.error(
+                "Copy trade execution failed",
+                error=str(e),
+                original_trade=original_trade,
+                copy_ratio=copy_ratio,
+            )
 
             return {
                 "status": "error",
                 "error": str(e),
                 "execution_time_ms": execution_time_ms,
-                "original_trade": original_trade
+                "original_trade": original_trade,
             }
 
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=4, max=10),
-        retry=retry_if_exception_type((ConnectionError, TimeoutError))
+        retry=retry_if_exception_type((ConnectionError, TimeoutError)),
     )
-    async def _execute_order_with_retry(self, order_request: Dict[str, Any]) -> Dict[str, Any]:
+    async def _execute_order_with_retry(
+        self, order_request: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """Execute order with automatic retry on transient failures"""
         result = await self.client.place_order(order_request)
 
@@ -124,7 +141,7 @@ class OrderExecutor:
         """Get current pending orders"""
         return {
             "count": len(self.pending_orders),
-            "orders": list(self.pending_orders.values())
+            "orders": list(self.pending_orders.values()),
         }
 
     def _update_execution_stats(self, execution_time_ms: float, success: bool):
@@ -141,8 +158,8 @@ class OrderExecutor:
         total_orders = self.execution_stats["total_orders"]
 
         self.execution_stats["average_latency_ms"] = (
-            (current_avg * (total_orders - 1) + execution_time_ms) / total_orders
-        )
+            current_avg * (total_orders - 1) + execution_time_ms
+        ) / total_orders
 
     def get_execution_stats(self) -> Dict[str, Any]:
         """Get execution performance statistics"""
@@ -155,7 +172,9 @@ class OrderExecutor:
 
         return stats
 
-    async def batch_execute_trades(self, trades: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    async def batch_execute_trades(
+        self, trades: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
         """Execute multiple copy trades in parallel"""
         tasks = []
 
@@ -164,7 +183,7 @@ class OrderExecutor:
                 self.execute_copy_trade(
                     trade_data["original_trade"],
                     trade_data["copy_ratio"],
-                    trade_data["follower_address"]
+                    trade_data["follower_address"],
                 )
             )
             tasks.append(task)
@@ -175,11 +194,9 @@ class OrderExecutor:
         processed_results = []
         for i, result in enumerate(results):
             if isinstance(result, Exception):
-                processed_results.append({
-                    "status": "error",
-                    "error": str(result),
-                    "trade_index": i
-                })
+                processed_results.append(
+                    {"status": "error", "error": str(result), "trade_index": i}
+                )
             else:
                 processed_results.append(result)
 

@@ -134,6 +134,9 @@ class TestCompleteWorkflow:
         test_wallet = "0x1234567890abcdef1234567890abcdef12345678"
         test_leader = "0xleader1234567890abcdef1234567890abcdef12"
 
+        # Start the engine
+        await engine.start()
+
         print("1️⃣ User and Leader Setup")
 
         # Create test user
@@ -202,7 +205,7 @@ class TestCompleteWorkflow:
         # Check database state
         trades = await engine.db_manager.get_user_trades(test_user_id, limit=1)
         assert len(trades) == 1
-        assert trades[0]["status"] == "success"
+        assert trades[0]["status"] == "filled"
         print("   ✅ Trade logged in database")
 
         print("4️⃣ Multiple Followers Test")
@@ -292,6 +295,9 @@ class TestCompleteWorkflow:
         print(f"   Trades processed: {final_status['trades_processed']}")
         print(f"   Success rate: {final_status['success_rate']:.1%}")
 
+        # Stop the engine
+        await engine.stop()
+
         print("\n✅ Complete E2E Workflow Test PASSED")
 
     @pytest.mark.asyncio
@@ -301,6 +307,9 @@ class TestCompleteWorkflow:
         engine = copy_trading_engine
 
         test_leader = "0xleader1234567890abcdef1234567890abcdef12"
+
+        # Start the engine
+        await engine.start()
 
         # Create multiple users
         user_ids = []
@@ -359,6 +368,9 @@ class TestCompleteWorkflow:
 
         assert engine.stats["trades_processed"] >= 2
 
+        # Stop the engine
+        await engine.stop()
+
     @pytest.mark.asyncio
     @pytest.mark.e2e
     async def test_error_handling_and_recovery(self, copy_trading_engine):
@@ -367,6 +379,9 @@ class TestCompleteWorkflow:
 
         test_user_id = 12345
         test_leader = "0xleader1234567890abcdef1234567890abcdef12"
+
+        # Start the engine
+        await engine.start()
 
         await engine.db_manager.create_user(
             telegram_id=test_user_id,
@@ -417,6 +432,9 @@ class TestCompleteWorkflow:
 
             # Error should be reflected in stats
             assert engine.stats["trades_failed"] >= 1
+
+            # Stop the engine
+            await engine.stop()
 
 
 if __name__ == "__main__":

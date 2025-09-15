@@ -1,10 +1,11 @@
 """
 API key encryption and decryption system.
 """
+
 import os
 import base64
 import secrets
-from typing import Dict, Tuple, Optional
+from typing import Dict, Optional
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -15,6 +16,7 @@ logger = structlog.get_logger()
 
 class EncryptionError(Exception):
     """Encryption/decryption error"""
+
     pass
 
 
@@ -43,17 +45,15 @@ class EncryptionManager:
         )
         return base64.urlsafe_b64encode(kdf.derive(user_data))
 
-    def encrypt_api_key(self, api_key: str, user_id: int) -> Dict[str, str]:
+    def encrypt_api_key_with_salt(self, api_key: str, user_id: int, salt: bytes) -> Dict[str, str]:
         """
-        Encrypt API key with user-specific derived key.
+        Encrypt API key with user-specific derived key using provided salt.
 
         Returns:
             Dict containing encrypted_key and salt as base64 strings
         """
         try:
-            # Generate random salt for this user
-            salt = secrets.token_bytes(16)
-
+            # Use provided salt
             # Derive user-specific key
             derived_key = self._derive_key(user_id, salt)
 
@@ -64,7 +64,7 @@ class EncryptionManager:
             # Return base64 encoded values for database storage
             result = {
                 "encrypted_key": base64.urlsafe_b64encode(encrypted_api_key).decode(),
-                "salt": base64.urlsafe_b64encode(salt).decode()
+                "salt": base64.urlsafe_b64encode(salt).decode(),
             }
 
             logger.info("API key encrypted successfully", user_id=user_id)
@@ -73,6 +73,17 @@ class EncryptionManager:
         except Exception as e:
             logger.error("API key encryption failed", user_id=user_id, error=str(e))
             raise EncryptionError(f"Encryption failed: {str(e)}")
+
+    def encrypt_api_key(self, api_key: str, user_id: int) -> Dict[str, str]:
+        """
+        Encrypt API key with user-specific derived key using random salt.
+
+        Returns:
+            Dict containing encrypted_key and salt as base64 strings
+        """
+        # Generate random salt for this user
+        salt = secrets.token_bytes(16)
+        return self.encrypt_api_key_with_salt(api_key, user_id, salt)
 
     def decrypt_api_key(self, encrypted_data: Dict[str, str], user_id: int) -> str:
         """
@@ -104,8 +115,9 @@ class EncryptionManager:
             logger.error("API key decryption failed", user_id=user_id, error=str(e))
             raise EncryptionError(f"Decryption failed: {str(e)}")
 
-    def rotate_encryption(self, old_encrypted_data: Dict[str, str],
-                         user_id: int, new_master_key: str) -> Dict[str, str]:
+    def rotate_encryption(
+        self, old_encrypted_data: Dict[str, str], user_id: int, new_master_key: str
+    ) -> Dict[str, str]:
         """
         Rotate encryption by decrypting with old key and re-encrypting with new key.
         """

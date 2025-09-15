@@ -1,6 +1,7 @@
 """
 Comprehensive health checker and monitoring system.
 """
+
 import asyncio
 import time
 from typing import Dict, Any, List, Optional, Callable
@@ -14,6 +15,7 @@ logger = structlog.get_logger()
 @dataclass
 class HealthStatus:
     """Health status for a service"""
+
     service_name: str
     status: str  # "healthy", "degraded", "unhealthy"
     latency_ms: float
@@ -26,6 +28,7 @@ class HealthStatus:
 @dataclass
 class AlertConfig:
     """Alert configuration"""
+
     name: str
     condition: str  # "latency", "failure_rate", "consecutive_failures", "custom"
     threshold: float
@@ -49,8 +52,12 @@ class HealthMonitor:
         # Default alert configurations
         self.alert_configs = [
             AlertConfig("High Latency", "latency", 1000, 5),  # >1s latency
-            AlertConfig("Service Down", "consecutive_failures", 3, 1),  # 3 consecutive failures
-            AlertConfig("High Failure Rate", "failure_rate", 0.5, 10),  # >50% failure rate over 10 min
+            AlertConfig(
+                "Service Down", "consecutive_failures", 3, 1
+            ),  # 3 consecutive failures
+            AlertConfig(
+                "High Failure Rate", "failure_rate", 0.5, 10
+            ),  # >50% failure rate over 10 min
         ]
 
     def register_health_check(self, service_name: str, check_function: Callable):
@@ -99,7 +106,9 @@ class HealthMonitor:
                 elif isinstance(result, dict):
                     status = result.get("status", "healthy")
                     error_message = result.get("error")
-                    metadata = {k: v for k, v in result.items() if k not in ["status", "error"]}
+                    metadata = {
+                        k: v for k, v in result.items() if k not in ["status", "error"]
+                    }
                 else:
                     status = "healthy"
                     error_message = None
@@ -112,8 +121,11 @@ class HealthMonitor:
                     last_check=datetime.utcnow(),
                     error_message=error_message,
                     metadata=metadata,
-                    consecutive_failures=0 if status == "healthy" else
-                                        self._get_last_consecutive_failures(service_name) + 1
+                    consecutive_failures=(
+                        0
+                        if status == "healthy"
+                        else self._get_last_consecutive_failures(service_name) + 1
+                    ),
                 )
 
                 results[service_name] = health_status
@@ -133,7 +145,10 @@ class HealthMonitor:
                     latency_ms=0,
                     last_check=datetime.utcnow(),
                     error_message=str(e),
-                    consecutive_failures=self._get_last_consecutive_failures(service_name) + 1
+                    consecutive_failures=self._get_last_consecutive_failures(
+                        service_name
+                    )
+                    + 1,
                 )
                 results[service_name] = error_status
                 self._record_health_status(error_status)
@@ -143,24 +158,28 @@ class HealthMonitor:
             "overall_status": "healthy" if overall_healthy else "unhealthy",
             "services": {name: status.__dict__ for name, status in results.items()},
             "timestamp": datetime.utcnow().isoformat(),
-            "active_alerts": list(self.active_alerts.keys())
+            "active_alerts": list(self.active_alerts.keys()),
         }
 
-    async def get_service_health_history(self, service_name: str,
-                                       hours: int = 24) -> List[Dict[str, Any]]:
+    async def get_service_health_history(
+        self, service_name: str, hours: int = 24
+    ) -> List[Dict[str, Any]]:
         """Get health history for a service"""
         if service_name not in self.health_history:
             return []
 
         cutoff_time = datetime.utcnow() - timedelta(hours=hours)
         recent_history = [
-            status for status in self.health_history[service_name]
+            status
+            for status in self.health_history[service_name]
             if status.last_check >= cutoff_time
         ]
 
         return [status.__dict__ for status in recent_history]
 
-    async def get_service_metrics(self, service_name: str, hours: int = 24) -> Dict[str, Any]:
+    async def get_service_metrics(
+        self, service_name: str, hours: int = 24
+    ) -> Dict[str, Any]:
         """Get service metrics over time period"""
         history = await self.get_service_health_history(service_name, hours)
 
@@ -171,7 +190,7 @@ class HealthMonitor:
                 "average_latency_ms": 0,
                 "total_checks": 0,
                 "failed_checks": 0,
-                "last_incident": None
+                "last_incident": None,
             }
 
         total_checks = len(history)
@@ -195,7 +214,7 @@ class HealthMonitor:
             "average_latency_ms": average_latency,
             "total_checks": total_checks,
             "failed_checks": failed_checks,
-            "last_incident": last_incident
+            "last_incident": last_incident,
         }
 
     def _record_health_status(self, status: HealthStatus):
@@ -207,11 +226,16 @@ class HealthMonitor:
 
         # Keep only last 1000 entries per service
         if len(self.health_history[status.service_name]) > 1000:
-            self.health_history[status.service_name] = self.health_history[status.service_name][-1000:]
+            self.health_history[status.service_name] = self.health_history[
+                status.service_name
+            ][-1000:]
 
     def _get_last_consecutive_failures(self, service_name: str) -> int:
         """Get count of consecutive failures for a service"""
-        if service_name not in self.health_history or not self.health_history[service_name]:
+        if (
+            service_name not in self.health_history
+            or not self.health_history[service_name]
+        ):
             return 0
 
         # Look at the most recent status
@@ -231,17 +255,24 @@ class HealthMonitor:
                 should_alert = health_status.latency_ms > alert_config.threshold
 
             elif alert_config.condition == "consecutive_failures":
-                should_alert = health_status.consecutive_failures >= alert_config.threshold
+                should_alert = (
+                    health_status.consecutive_failures >= alert_config.threshold
+                )
 
             elif alert_config.condition == "failure_rate":
                 # Calculate failure rate over duration
-                cutoff_time = datetime.utcnow() - timedelta(minutes=alert_config.duration_minutes)
+                cutoff_time = datetime.utcnow() - timedelta(
+                    minutes=alert_config.duration_minutes
+                )
                 recent_statuses = [
-                    s for s in self.health_history[health_status.service_name]
+                    s
+                    for s in self.health_history[health_status.service_name]
                     if s.last_check >= cutoff_time
                 ]
                 if recent_statuses:
-                    failed_count = sum(1 for s in recent_statuses if s.status != "healthy")
+                    failed_count = sum(
+                        1 for s in recent_statuses if s.status != "healthy"
+                    )
                     failure_rate = failed_count / len(recent_statuses)
                     should_alert = failure_rate > alert_config.threshold
 
@@ -267,19 +298,25 @@ class HealthMonitor:
 
         for method in alert_config.notification_methods:
             if method == "log":
-                logger.error("Health alert triggered",
-                           alert=alert_config.name,
-                           service=health_status.service_name,
-                           status=health_status.status,
-                           latency=health_status.latency_ms,
-                           error=health_status.error_message)
+                logger.error(
+                    "Health alert triggered",
+                    alert=alert_config.name,
+                    service=health_status.service_name,
+                    status=health_status.status,
+                    latency=health_status.latency_ms,
+                    error=health_status.error_message,
+                )
 
-    async def _send_alert_cleared(self, alert_config: AlertConfig, health_status: HealthStatus):
+    async def _send_alert_cleared(
+        self, alert_config: AlertConfig, health_status: HealthStatus
+    ):
         """Send alert cleared notification"""
-        logger.info("Health alert cleared",
-                   alert=alert_config.name,
-                   service=health_status.service_name,
-                   status=health_status.status)
+        logger.info(
+            "Health alert cleared",
+            alert=alert_config.name,
+            service=health_status.service_name,
+            status=health_status.status,
+        )
 
     async def _monitoring_loop(self):
         """Main monitoring loop"""
@@ -303,7 +340,9 @@ class HealthChecker:
 
         # Register default health checks
         self.monitor.register_health_check("database", self._check_database)
-        self.monitor.register_health_check("hyperliquid_api", self._check_hyperliquid_api)
+        self.monitor.register_health_check(
+            "hyperliquid_api", self._check_hyperliquid_api
+        )
         self.monitor.register_health_check("websocket", self._check_websocket)
         self.monitor.register_health_check("telegram_bot", self._check_telegram_bot)
 

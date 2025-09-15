@@ -1,13 +1,13 @@
 """
 Tests for utility modules.
 """
+
 import pytest
 import os
-import tempfile
-from unittest.mock import patch, mock_open
 
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from utils.config import TradingConfig
 
@@ -23,9 +23,7 @@ class TestUtilsConfig:
 
     def test_trading_config_custom_values(self):
         """Test TradingConfig with custom values"""
-        config = TradingConfig(
-            max_position_size=500.0
-        )
+        config = TradingConfig(max_position_size=500.0)
 
         assert config.max_position_size == 500.0
 

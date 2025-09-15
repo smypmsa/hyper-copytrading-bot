@@ -44,7 +44,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "side": "B",
             "size": "1.0",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -75,14 +75,14 @@ class TestRiskEngine:
             "symbol": "BTC",
             "side": "INVALID",
             "size": "1.0",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
 
         # This test may pass since current implementation doesn't validate side format
         # Let's just check it doesn't crash
-        assert hasattr(result, 'valid')
+        assert hasattr(result, "valid")
 
     @pytest.mark.asyncio
     async def test_validate_trade_disallowed_asset(self, risk_engine):
@@ -92,14 +92,14 @@ class TestRiskEngine:
             "symbol": "SCAMCOIN",
             "side": "B",
             "size": "1.0",
-            "price": "1.0"
+            "price": "1.0",
         }
 
         result = await risk_engine.validate_trade(trade)
 
         # Current implementation may not have asset validation
         # Let's just check it doesn't crash
-        assert hasattr(result, 'valid')
+        assert hasattr(result, "valid")
 
     @pytest.mark.asyncio
     async def test_validate_trade_blacklisted_asset(self, risk_engine):
@@ -126,42 +126,42 @@ class TestRiskEngine:
     @pytest.mark.asyncio
     async def test_validate_trade_invalid_size_format(self, risk_engine):
         """Test validation with invalid size format"""
-        trade = {"coin": "BTC", "side": "B", "sz": "invalid", "px": "50000.0"}
+        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "invalid", "price": "50000.0"}
 
         result = await risk_engine.validate_trade(trade)
 
-        assert result["valid"] is False
-        assert "Invalid size format" in result["reason"]
+        assert result.valid is False
+        assert "Invalid size format" in result.reason
 
     @pytest.mark.asyncio
     async def test_validate_trade_invalid_price_format(self, risk_engine):
         """Test validation with invalid price format"""
-        trade = {"coin": "BTC", "side": "B", "sz": "1.0", "px": "invalid_price"}
+        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "1.0", "price": "invalid_price"}
 
         result = await risk_engine.validate_trade(trade)
 
-        assert result["valid"] is False
-        assert "Invalid price format" in result["reason"]
+        assert result.valid is False
+        assert "Invalid price format" in result.reason
 
     @pytest.mark.asyncio
     async def test_validate_trade_zero_size(self, risk_engine):
         """Test validation with zero size"""
-        trade = {"coin": "BTC", "side": "B", "sz": "0.0", "px": "50000.0"}
+        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "0.0", "price": "50000.0"}
 
         result = await risk_engine.validate_trade(trade)
 
-        assert result["valid"] is False
-        assert "Position size must be positive" in result["reason"]
+        assert result.valid is False
+        assert "Position size must be positive" in result.reason
 
     @pytest.mark.asyncio
     async def test_validate_trade_zero_price(self, risk_engine):
         """Test validation with zero price"""
-        trade = {"coin": "BTC", "side": "B", "sz": "1.0", "px": "0.0"}
+        trade = {"telegram_id": 12345, "symbol": "BTC", "side": "B", "size": "1.0", "price": "0.0"}
 
         result = await risk_engine.validate_trade(trade)
 
-        assert result["valid"] is False
-        assert "Price must be positive" in result["reason"]
+        assert result.valid is False
+        assert "Price must be positive" in result.reason
 
     def test_update_position_new_asset(self, risk_engine):
         """Test updating position for new asset"""

@@ -1,9 +1,9 @@
 """
 Real Telegram bot implementation with full command handling.
 """
+
 import asyncio
-import os
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 import structlog
@@ -26,7 +26,11 @@ class TelegramBot:
         self.handlers = None
 
         # Only initialize bot if token is valid format
-        if self.token != "dummy_token" and ":" in self.token and len(self.token.split(":")) == 2:
+        if (
+            self.token != "dummy_token"
+            and ":" in self.token
+            and len(self.token.split(":")) == 2
+        ):
             try:
                 self.bot = Bot(token=token)
                 self.dp = Dispatcher(storage=MemoryStorage())
@@ -35,10 +39,15 @@ class TelegramBot:
                 # Include handlers router
                 self.dp.include_router(self.handlers.get_router())
 
-                logger.info("Real Telegram bot initialized", token_preview=f"{token[:10]}...")
+                logger.info(
+                    "Real Telegram bot initialized", token_preview=f"{token[:10]}..."
+                )
 
             except Exception as e:
-                logger.warning("Bot initialization failed, falling back to dummy mode", error=str(e))
+                logger.warning(
+                    "Bot initialization failed, falling back to dummy mode",
+                    error=str(e),
+                )
                 self.bot = None
                 self.dp = None
 
@@ -80,7 +89,9 @@ class TelegramBot:
             except Exception as e:
                 logger.error("Error closing bot session", error=str(e))
 
-    async def send_notification(self, user_id: int, message: str, parse_mode: str = "Markdown") -> bool:
+    async def send_notification(
+        self, user_id: int, message: str, parse_mode: str = "Markdown"
+    ) -> bool:
         """Send notification to user"""
         if not self.bot:
             logger.debug("Notification not sent - bot in dummy mode", user_id=user_id)
@@ -88,9 +99,7 @@ class TelegramBot:
 
         try:
             await self.bot.send_message(
-                chat_id=user_id,
-                text=message,
-                parse_mode=parse_mode
+                chat_id=user_id, text=message, parse_mode=parse_mode
             )
             logger.info("Notification sent", user_id=user_id)
             return True
@@ -99,10 +108,14 @@ class TelegramBot:
             logger.error("Failed to send notification", user_id=user_id, error=str(e))
             return False
 
-    async def broadcast_message(self, user_ids: list, message: str, parse_mode: str = "Markdown") -> int:
+    async def broadcast_message(
+        self, user_ids: list, message: str, parse_mode: str = "Markdown"
+    ) -> int:
         """Broadcast message to multiple users"""
         if not self.bot:
-            logger.debug("Broadcast not sent - bot in dummy mode", user_count=len(user_ids))
+            logger.debug(
+                "Broadcast not sent - bot in dummy mode", user_count=len(user_ids)
+            )
             return 0
 
         sent_count = 0
@@ -127,5 +140,5 @@ class TelegramBot:
             "running": self.running,
             "real_mode": self.bot is not None,
             "token_set": bool(self.token and self.token != "dummy_token"),
-            "handlers_loaded": self.handlers is not None
+            "handlers_loaded": self.handlers is not None,
         }

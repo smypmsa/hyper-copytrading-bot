@@ -1,7 +1,8 @@
 """
 Database models for the copy trading bot.
 """
-from typing import Dict, List, Any, Optional
+
+from typing import List, Optional
 from datetime import datetime
 from dataclasses import dataclass
 
@@ -169,7 +170,7 @@ class DatabaseSchema:
                 FOREIGN KEY (telegram_id) REFERENCES users(telegram_id),
                 UNIQUE(telegram_id, date)
             )
-        """
+        """,
     }
 
     @classmethod

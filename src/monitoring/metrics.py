@@ -1,12 +1,12 @@
 """
 Comprehensive metrics collection and performance monitoring.
 """
+
 import time
-import asyncio
-from typing import Dict, Any, List, Optional, Union
+from typing import Dict, Any, List, Union
 from datetime import datetime, timedelta
 from dataclasses import dataclass, field
-from collections import defaultdict, deque
+from collections import deque
 import structlog
 from decimal import Decimal
 
@@ -16,6 +16,7 @@ logger = structlog.get_logger()
 @dataclass
 class MetricPoint:
     """Single metric data point"""
+
     name: str
     value: Union[int, float, Decimal]
     timestamp: datetime
@@ -26,6 +27,7 @@ class MetricPoint:
 @dataclass
 class CounterMetric:
     """Counter metric that only increases"""
+
     name: str
     value: int = 0
     tags: Dict[str, str] = field(default_factory=dict)
@@ -40,6 +42,7 @@ class CounterMetric:
 @dataclass
 class GaugeMetric:
     """Gauge metric that can go up or down"""
+
     name: str
     value: Union[int, float, Decimal] = 0
     tags: Dict[str, str] = field(default_factory=dict)
@@ -64,6 +67,7 @@ class GaugeMetric:
 @dataclass
 class HistogramMetric:
     """Histogram metric for measuring distributions"""
+
     name: str
     values: deque = field(default_factory=lambda: deque(maxlen=1000))
     tags: Dict[str, str] = field(default_factory=dict)
@@ -104,7 +108,7 @@ class HistogramMetric:
             "sum": sum(values_list),
             "min": min(values_list),
             "max": max(values_list),
-            "avg": sum(values_list) / len(values_list)
+            "avg": sum(values_list) / len(values_list),
         }
 
 
@@ -132,7 +136,9 @@ class MetricsCollector:
         # API metrics
         self.counters["api_requests_total"] = CounterMetric("api_requests_total")
         self.counters["api_errors_total"] = CounterMetric("api_errors_total")
-        self.counters["websocket_reconnections"] = CounterMetric("websocket_reconnections")
+        self.counters["websocket_reconnections"] = CounterMetric(
+            "websocket_reconnections"
+        )
 
         # Trading volume and performance
         self.gauges["active_positions"] = GaugeMetric("active_positions")
@@ -141,12 +147,20 @@ class MetricsCollector:
         self.gauges["daily_volume"] = GaugeMetric("daily_volume")
 
         # Performance histograms
-        self.histograms["order_execution_time_ms"] = HistogramMetric("order_execution_time_ms")
-        self.histograms["api_response_time_ms"] = HistogramMetric("api_response_time_ms")
-        self.histograms["websocket_message_processing_ms"] = HistogramMetric("websocket_message_processing_ms")
+        self.histograms["order_execution_time_ms"] = HistogramMetric(
+            "order_execution_time_ms"
+        )
+        self.histograms["api_response_time_ms"] = HistogramMetric(
+            "api_response_time_ms"
+        )
+        self.histograms["websocket_message_processing_ms"] = HistogramMetric(
+            "websocket_message_processing_ms"
+        )
         self.histograms["trade_size_usd"] = HistogramMetric("trade_size_usd")
 
-    def increment_counter(self, name: str, amount: int = 1, tags: Dict[str, str] = None):
+    def increment_counter(
+        self, name: str, amount: int = 1, tags: Dict[str, str] = None
+    ):
         """Increment a counter metric"""
         if not self.collection_enabled:
             return
@@ -158,7 +172,9 @@ class MetricsCollector:
         self.counters[key].increment(amount)
         self._record_metric_point(name, self.counters[key].value, tags)
 
-    def set_gauge(self, name: str, value: Union[int, float, Decimal], tags: Dict[str, str] = None):
+    def set_gauge(
+        self, name: str, value: Union[int, float, Decimal], tags: Dict[str, str] = None
+    ):
         """Set a gauge metric value"""
         if not self.collection_enabled:
             return
@@ -170,7 +186,12 @@ class MetricsCollector:
         self.gauges[key].set(value)
         self._record_metric_point(name, self.gauges[key].value, tags)
 
-    def increment_gauge(self, name: str, amount: Union[int, float, Decimal] = 1, tags: Dict[str, str] = None):
+    def increment_gauge(
+        self,
+        name: str,
+        amount: Union[int, float, Decimal] = 1,
+        tags: Dict[str, str] = None,
+    ):
         """Increment a gauge metric"""
         if not self.collection_enabled:
             return
@@ -182,7 +203,9 @@ class MetricsCollector:
         self.gauges[key].increment(amount)
         self._record_metric_point(name, self.gauges[key].value, tags)
 
-    def observe_histogram(self, name: str, value: Union[int, float, Decimal], tags: Dict[str, str] = None):
+    def observe_histogram(
+        self, name: str, value: Union[int, float, Decimal], tags: Dict[str, str] = None
+    ):
         """Add observation to histogram metric"""
         if not self.collection_enabled:
             return
@@ -204,7 +227,7 @@ class MetricsCollector:
             "timestamp": datetime.utcnow().isoformat(),
             "counters": {},
             "gauges": {},
-            "histograms": {}
+            "histograms": {},
         }
 
         # Counters
@@ -212,7 +235,7 @@ class MetricsCollector:
             summary["counters"][key] = {
                 "value": counter.value,
                 "tags": counter.tags,
-                "last_updated": counter.last_updated.isoformat()
+                "last_updated": counter.last_updated.isoformat(),
             }
 
         # Gauges
@@ -220,7 +243,7 @@ class MetricsCollector:
             summary["gauges"][key] = {
                 "value": float(gauge.value),
                 "tags": gauge.tags,
-                "last_updated": gauge.last_updated.isoformat()
+                "last_updated": gauge.last_updated.isoformat(),
             }
 
         # Histograms
@@ -231,7 +254,7 @@ class MetricsCollector:
                 "stats": stats,
                 "percentiles": percentiles,
                 "tags": histogram.tags,
-                "last_updated": histogram.last_updated.isoformat()
+                "last_updated": histogram.last_updated.isoformat(),
             }
 
         return summary
@@ -241,17 +264,25 @@ class MetricsCollector:
         trading_metrics = {}
 
         # Order execution metrics
-        total_orders = self.counters.get("orders_total", CounterMetric("orders_total")).value
-        successful_orders = self.counters.get("orders_successful", CounterMetric("orders_successful")).value
-        failed_orders = self.counters.get("orders_failed", CounterMetric("orders_failed")).value
+        total_orders = self.counters.get(
+            "orders_total", CounterMetric("orders_total")
+        ).value
+        successful_orders = self.counters.get(
+            "orders_successful", CounterMetric("orders_successful")
+        ).value
+        failed_orders = self.counters.get(
+            "orders_failed", CounterMetric("orders_failed")
+        ).value
 
-        success_rate = (successful_orders / total_orders * 100) if total_orders > 0 else 0
+        success_rate = (
+            (successful_orders / total_orders * 100) if total_orders > 0 else 0
+        )
 
         trading_metrics["order_execution"] = {
             "total_orders": total_orders,
             "successful_orders": successful_orders,
             "failed_orders": failed_orders,
-            "success_rate_percentage": success_rate
+            "success_rate_percentage": success_rate,
         }
 
         # Performance metrics
@@ -263,27 +294,45 @@ class MetricsCollector:
                 "average_execution_time_ms": exec_stats.get("avg", 0),
                 "p95_execution_time_ms": exec_percentiles.get("p95", 0),
                 "fastest_execution_ms": exec_stats.get("min", 0),
-                "slowest_execution_ms": exec_stats.get("max", 0)
+                "slowest_execution_ms": exec_stats.get("max", 0),
             }
 
         # Portfolio metrics
         trading_metrics["portfolio"] = {
-            "active_positions": float(self.gauges.get("active_positions", GaugeMetric("active_positions")).value),
-            "account_balance": float(self.gauges.get("account_balance", GaugeMetric("account_balance")).value),
-            "unrealized_pnl": float(self.gauges.get("unrealized_pnl", GaugeMetric("unrealized_pnl")).value),
-            "daily_volume": float(self.gauges.get("daily_volume", GaugeMetric("daily_volume")).value)
+            "active_positions": float(
+                self.gauges.get(
+                    "active_positions", GaugeMetric("active_positions")
+                ).value
+            ),
+            "account_balance": float(
+                self.gauges.get("account_balance", GaugeMetric("account_balance")).value
+            ),
+            "unrealized_pnl": float(
+                self.gauges.get("unrealized_pnl", GaugeMetric("unrealized_pnl")).value
+            ),
+            "daily_volume": float(
+                self.gauges.get("daily_volume", GaugeMetric("daily_volume")).value
+            ),
         }
 
         # API health metrics
-        total_api_requests = self.counters.get("api_requests_total", CounterMetric("api_requests_total")).value
-        api_errors = self.counters.get("api_errors_total", CounterMetric("api_errors_total")).value
-        api_error_rate = (api_errors / total_api_requests * 100) if total_api_requests > 0 else 0
+        total_api_requests = self.counters.get(
+            "api_requests_total", CounterMetric("api_requests_total")
+        ).value
+        api_errors = self.counters.get(
+            "api_errors_total", CounterMetric("api_errors_total")
+        ).value
+        api_error_rate = (
+            (api_errors / total_api_requests * 100) if total_api_requests > 0 else 0
+        )
 
         trading_metrics["api_health"] = {
             "total_requests": total_api_requests,
             "error_count": api_errors,
             "error_rate_percentage": api_error_rate,
-            "websocket_reconnections": self.counters.get("websocket_reconnections", CounterMetric("websocket_reconnections")).value
+            "websocket_reconnections": self.counters.get(
+                "websocket_reconnections", CounterMetric("websocket_reconnections")
+            ).value,
         }
 
         return trading_metrics
@@ -297,7 +346,7 @@ class MetricsCollector:
                 "name": point.name,
                 "value": float(point.value),
                 "timestamp": point.timestamp.isoformat(),
-                "tags": point.tags
+                "tags": point.tags,
             }
             for point in self.metric_history
             if point.name == name and point.timestamp >= cutoff_time
@@ -344,8 +393,10 @@ class MetricsCollector:
             lines.append(f"{histogram.name}_sum{tags_part} {stats['sum']}")
 
             for percentile, value in percentiles.items():
-                quantile = float(percentile[1:]) / 100  # Remove 'p' and convert to decimal
-                quantile_tags = f"quantile=\"{quantile}\""
+                quantile = (
+                    float(percentile[1:]) / 100
+                )  # Remove 'p' and convert to decimal
+                quantile_tags = f'quantile="{quantile}"'
                 if tags_str:
                     quantile_tags = f"{tags_str},{quantile_tags}"
                 lines.append(f"{histogram.name}{{{quantile_tags}}} {value}")
@@ -361,13 +412,12 @@ class MetricsCollector:
         tags_str = ",".join([f"{k}={v}" for k, v in sorted_tags])
         return f"{name}[{tags_str}]"
 
-    def _record_metric_point(self, name: str, value: Union[int, float, Decimal], tags: Dict[str, str] = None):
+    def _record_metric_point(
+        self, name: str, value: Union[int, float, Decimal], tags: Dict[str, str] = None
+    ):
         """Record metric point in history"""
         point = MetricPoint(
-            name=name,
-            value=value,
-            timestamp=datetime.utcnow(),
-            tags=tags or {}
+            name=name, value=value, timestamp=datetime.utcnow(), tags=tags or {}
         )
 
         self.metric_history.append(point)
@@ -380,7 +430,9 @@ class MetricsCollector:
 class OperationTimer:
     """Context manager for timing operations"""
 
-    def __init__(self, collector: MetricsCollector, name: str, tags: Dict[str, str] = None):
+    def __init__(
+        self, collector: MetricsCollector, name: str, tags: Dict[str, str] = None
+    ):
         self.collector = collector
         self.name = name
         self.tags = tags or {}

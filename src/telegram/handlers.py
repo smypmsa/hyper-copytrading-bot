@@ -1,10 +1,9 @@
 """
 Telegram bot command handlers - clean version.
 """
-import re
-from typing import Dict, Any, Optional
-from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery
+
+from aiogram import Router
+from aiogram.types import Message
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -15,6 +14,7 @@ logger = structlog.get_logger()
 
 class RegistrationStates(StatesGroup):
     """States for user registration flow"""
+
     waiting_for_wallet_address = State()
     waiting_for_api_key = State()
     waiting_for_secret_key = State()
@@ -23,6 +23,7 @@ class RegistrationStates(StatesGroup):
 
 class LeaderSetupStates(StatesGroup):
     """States for leader setup flow"""
+
     waiting_for_address = State()
     waiting_for_ratio = State()
     waiting_for_confirmation = State()
@@ -49,19 +50,18 @@ class CommandHandlers:
         # Registration flow states
         self.router.message.register(
             self.process_wallet_address,
-            StateFilter(RegistrationStates.waiting_for_wallet_address)
+            StateFilter(RegistrationStates.waiting_for_wallet_address),
         )
         self.router.message.register(
-            self.process_api_key,
-            StateFilter(RegistrationStates.waiting_for_api_key)
+            self.process_api_key, StateFilter(RegistrationStates.waiting_for_api_key)
         )
         self.router.message.register(
             self.process_secret_key,
-            StateFilter(RegistrationStates.waiting_for_secret_key)
+            StateFilter(RegistrationStates.waiting_for_secret_key),
         )
         self.router.message.register(
             self.process_registration_confirmation,
-            StateFilter(RegistrationStates.waiting_for_confirmation)
+            StateFilter(RegistrationStates.waiting_for_confirmation),
         )
 
     async def handle_start(self, message: Message):
@@ -137,7 +137,9 @@ Send your wallet address now:"""
 
         # Basic validation for Ethereum address
         if not (wallet_address.startswith("0x") and len(wallet_address) == 42):
-            await message.reply("❌ Invalid wallet address format. Please send a valid Ethereum address (0x...):")
+            await message.reply(
+                "❌ Invalid wallet address format. Please send a valid Ethereum address (0x...):"
+            )
             return
 
         # Store wallet address
@@ -195,7 +197,9 @@ Send your private key now:"""
 
         # Basic validation for private key
         if not (secret_key.startswith("0x") and len(secret_key) == 66):
-            await message.reply("❌ Invalid private key format. Should be 64 hex characters with 0x prefix. Please try again:")
+            await message.reply(
+                "❌ Invalid private key format. Should be 64 hex characters with 0x prefix. Please try again:"
+            )
             return
 
         # Store secret key
@@ -220,7 +224,9 @@ Type 'CANCEL' to abort."""
         await message.reply(confirmation_text, parse_mode="Markdown")
         await state.set_state(RegistrationStates.waiting_for_confirmation)
 
-    async def process_registration_confirmation(self, message: Message, state: FSMContext):
+    async def process_registration_confirmation(
+        self, message: Message, state: FSMContext
+    ):
         """Process registration confirmation"""
         user_id = message.from_user.id
         response = message.text.strip().upper()
@@ -231,7 +237,9 @@ Type 'CANCEL' to abort."""
             return
 
         if response != "CONFIRM":
-            await message.reply("Please type 'CONFIRM' to proceed or 'CANCEL' to abort:")
+            await message.reply(
+                "Please type 'CONFIRM' to proceed or 'CANCEL' to abort:"
+            )
             return
 
         # Get stored data
@@ -243,11 +251,17 @@ Type 'CANCEL' to abort."""
 
         try:
             # Create user in database
-            success = await self.db.create_user(user_id, username, wallet_address, api_key, secret_key)
+            success = await self.db.create_user(
+                user_id, username, wallet_address, api_key, secret_key
+            )
 
             if success:
-                await message.reply("🎉 **Registration Successful!**\n\nYour account is now ready for copy trading!")
-                logger.info("User registration completed", user_id=user_id, username=username)
+                await message.reply(
+                    "🎉 **Registration Successful!**\n\nYour account is now ready for copy trading!"
+                )
+                logger.info(
+                    "User registration completed", user_id=user_id, username=username
+                )
             else:
                 await message.reply("❌ Registration failed. Please try again.")
 

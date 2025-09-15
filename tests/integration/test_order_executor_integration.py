@@ -1,16 +1,17 @@
 """
 Tests for OrderExecutor component.
 """
+
 import pytest
-import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from decimal import Decimal
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-from trading.order_executor import OrderExecutor, OrderExecutionError
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from trading.order_executor import OrderExecutor
 from api.hyperliquid_client import TradingError
 
 
@@ -23,13 +24,7 @@ class TestOrderExecutor:
         client = AsyncMock()
         client.place_order.return_value = {
             "status": "ok",
-            "response": {
-                "data": {
-                    "statuses": [{
-                        "resting": {"oid": 123456}
-                    }]
-                }
-            }
+            "response": {"data": {"statuses": [{"resting": {"oid": 123456}}]}},
         }
         return client
 
@@ -46,7 +41,7 @@ class TestOrderExecutor:
             "side": "B",
             "sz": "1.0",
             "px": "50000",
-            "timestamp": "2025-09-15T10:00:00Z"
+            "timestamp": "2025-09-15T10:00:00Z",
         }
 
     @pytest.mark.asyncio
@@ -55,7 +50,7 @@ class TestOrderExecutor:
         result = await order_executor.execute_copy_trade(
             original_trade=sample_trade,
             copy_ratio=0.5,
-            follower_address="0x123456789abcdef"
+            follower_address="0x123456789abcdef",
         )
 
         assert result["status"] == "success"
@@ -69,14 +64,16 @@ class TestOrderExecutor:
         result = await order_executor.execute_copy_trade(
             original_trade=sample_trade,
             copy_ratio=1.5,  # Invalid ratio > 1
-            follower_address="0x123456789abcdef"
+            follower_address="0x123456789abcdef",
         )
 
         assert result["status"] == "system_error"
         assert "Invalid copy ratio" in result["error"]
 
     @pytest.mark.asyncio
-    async def test_execute_copy_trade_size_too_small(self, order_executor, sample_trade):
+    async def test_execute_copy_trade_size_too_small(
+        self, order_executor, sample_trade
+    ):
         """Test copy trade with size too small after ratio"""
         small_trade = sample_trade.copy()
         small_trade["sz"] = "0.001"  # Very small size
@@ -84,44 +81,45 @@ class TestOrderExecutor:
         result = await order_executor.execute_copy_trade(
             original_trade=small_trade,
             copy_ratio=0.1,  # Results in size too small
-            follower_address="0x123456789abcdef"
+            follower_address="0x123456789abcdef",
         )
 
         assert result["status"] == "skipped"
         assert "too small" in result["reason"]
 
     @pytest.mark.asyncio
-    async def test_execute_copy_trade_with_risk_limits(self, order_executor, sample_trade):
+    async def test_execute_copy_trade_with_risk_limits(
+        self, order_executor, sample_trade
+    ):
         """Test copy trade with risk limits"""
         risk_limits = {
             "max_position_size": "0.1",  # Smaller than trade size
             "allowed_assets": ["BTC", "ETH"],
-            "blacklisted_assets": []
+            "blacklisted_assets": [],
         }
 
         result = await order_executor.execute_copy_trade(
             original_trade=sample_trade,
             copy_ratio=0.5,
             follower_address="0x123456789abcdef",
-            risk_limits=risk_limits
+            risk_limits=risk_limits,
         )
 
         assert result["status"] == "risk_rejected"
         assert "exceeds limit" in result["reason"]
 
     @pytest.mark.asyncio
-    async def test_execute_copy_trade_blacklisted_asset(self, order_executor, sample_trade):
+    async def test_execute_copy_trade_blacklisted_asset(
+        self, order_executor, sample_trade
+    ):
         """Test copy trade with blacklisted asset"""
-        risk_limits = {
-            "max_position_size": "10.0",
-            "blacklisted_assets": ["BTC"]
-        }
+        risk_limits = {"max_position_size": "10.0", "blacklisted_assets": ["BTC"]}
 
         result = await order_executor.execute_copy_trade(
             original_trade=sample_trade,
             copy_ratio=0.5,
             follower_address="0x123456789abcdef",
-            risk_limits=risk_limits
+            risk_limits=risk_limits,
         )
 
         assert result["status"] == "risk_rejected"
@@ -136,7 +134,7 @@ class TestOrderExecutor:
         result = await order_executor.execute_copy_trade(
             original_trade=sample_trade,
             copy_ratio=0.5,
-            follower_address="0x123456789abcdef"
+            follower_address="0x123456789abcdef",
         )
 
         assert result["status"] == "api_error"
@@ -154,10 +152,7 @@ class TestOrderExecutor:
     @pytest.mark.asyncio
     async def test_cancel_all_orders(self, order_executor):
         """Test cancelling all orders"""
-        open_orders = [
-            {"oid": 123, "coin": "BTC"},
-            {"oid": 124, "coin": "ETH"}
-        ]
+        open_orders = [{"oid": 123, "coin": "BTC"}, {"oid": 124, "coin": "ETH"}]
         order_executor.client.get_open_orders.return_value = open_orders
         order_executor.client.cancel_order.return_value = {"status": "ok"}
 
@@ -174,13 +169,13 @@ class TestOrderExecutor:
             {
                 "original_trade": sample_trade,
                 "copy_ratio": 0.5,
-                "follower_address": "0x123456789abcdef"
+                "follower_address": "0x123456789abcdef",
             },
             {
                 "original_trade": sample_trade,
                 "copy_ratio": 0.3,
-                "follower_address": "0x987654321fedcba"
-            }
+                "follower_address": "0x987654321fedcba",
+            },
         ]
 
         results = await order_executor.batch_execute_trades(trades, max_concurrent=2)
@@ -222,13 +217,7 @@ class TestOrderExecutor:
         """Test extracting order ID from successful response"""
         response = {
             "status": "ok",
-            "response": {
-                "data": {
-                    "statuses": [{
-                        "resting": {"oid": 123456}
-                    }]
-                }
-            }
+            "response": {"data": {"statuses": [{"resting": {"oid": 123456}}]}},
         }
 
         order_id = order_executor._extract_order_id(response)
@@ -238,13 +227,7 @@ class TestOrderExecutor:
         """Test extracting order ID from filled response"""
         response = {
             "status": "ok",
-            "response": {
-                "data": {
-                    "statuses": [{
-                        "filled": {"oid": 123456}
-                    }]
-                }
-            }
+            "response": {"data": {"statuses": [{"filled": {"oid": 123456}}]}},
         }
 
         order_id = order_executor._extract_order_id(response)
@@ -272,18 +255,20 @@ class TestOrderExecutor:
         assert "not in allowed list" in result["reason"]
 
     @pytest.mark.asyncio
-    async def test_performance_optimization_features(self, order_executor, sample_trade):
+    async def test_performance_optimization_features(
+        self, order_executor, sample_trade
+    ):
         """Test performance optimization features"""
         # Test fast retry logic
         order_executor.client.place_order.return_value = {
             "status": "ok",
-            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}}
+            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}},
         }
 
         result = await order_executor.execute_copy_trade(
             original_trade=sample_trade,
             copy_ratio=0.5,
-            follower_address="0x123456789abcdef"
+            follower_address="0x123456789abcdef",
         )
 
         assert result["status"] == "success"
@@ -296,10 +281,7 @@ class TestOrderExecutor:
         """Test async risk checking functionality"""
         from decimal import Decimal
 
-        risk_limits = {
-            "max_position_size": "10.0",
-            "allowed_assets": ["BTC", "ETH"]
-        }
+        risk_limits = {"max_position_size": "10.0", "allowed_assets": ["BTC", "ETH"]}
 
         result = await order_executor._async_check_risk_limits(
             Decimal("0.5"), sample_trade, risk_limits
@@ -320,7 +302,7 @@ class TestOrderExecutor:
                 raise Exception("Temporary failure")
             return {
                 "status": "ok",
-                "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}}
+                "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}},
             }
 
         order_executor.client.place_order = mock_place_order
@@ -329,7 +311,7 @@ class TestOrderExecutor:
             "coin": "BTC",
             "is_buy": True,
             "sz": "0.1",
-            "limit_px": "50000"
+            "limit_px": "50000",
         }
 
         result = await order_executor._execute_order_with_fast_retry(order_request)
@@ -361,11 +343,7 @@ class TestOrderExecutor:
         # Test async order tracking
         result = {
             "status": "ok",
-            "response": {
-                "data": {
-                    "statuses": [{"resting": {"oid": 12345}}]
-                }
-            }
+            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}},
         }
 
         await order_executor._async_track_order(

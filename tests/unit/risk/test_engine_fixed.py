@@ -4,7 +4,6 @@ Updated unit tests for RiskEngine that match the actual implementation.
 
 import pytest
 from decimal import Decimal
-from datetime import datetime, timedelta
 
 from src.risk.engine import RiskEngine, RiskValidationResult
 
@@ -44,7 +43,7 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "0.001",  # Small size to avoid portfolio exposure limits
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -55,8 +54,8 @@ class TestRiskEngineFixed:
             # If still failing, let's understand why
             print(f"Trade rejected: {result.reason}")
             # At least verify the structure is correct
-            assert hasattr(result, 'valid')
-            assert hasattr(result, 'reason')
+            assert hasattr(result, "valid")
+            assert hasattr(result, "reason")
 
     @pytest.mark.asyncio
     async def test_validate_trade_missing_required_fields(self, risk_engine):
@@ -99,7 +98,7 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "0.0",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -115,7 +114,7 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "invalid",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -136,8 +135,8 @@ class TestRiskEngineFixed:
         # Should not raise error for non-existent user
         stats = await risk_engine._get_daily_stats(12345)
         # Should return DailyStats object
-        assert hasattr(stats, 'total_trades')
-        assert hasattr(stats, 'total_pnl')
+        assert hasattr(stats, "total_trades")
+        assert hasattr(stats, "total_pnl")
 
     @pytest.mark.asyncio
     async def test_get_user_limits(self, risk_engine):
@@ -161,17 +160,17 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "1.0",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
 
         # Check all expected attributes exist
-        assert hasattr(result, 'valid')
-        assert hasattr(result, 'reason')
-        assert hasattr(result, 'suggested_size')
-        assert hasattr(result, 'risk_score')
-        assert hasattr(result, 'warnings')
+        assert hasattr(result, "valid")
+        assert hasattr(result, "reason")
+        assert hasattr(result, "suggested_size")
+        assert hasattr(result, "risk_score")
+        assert hasattr(result, "warnings")
 
         # Check types
         assert isinstance(result.valid, bool)
@@ -187,7 +186,7 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "500.0",  # Half of max position size
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -205,7 +204,7 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "1500.0",  # Exceeds max position size
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -223,7 +222,7 @@ class TestRiskEngineFixed:
             "symbol": "BTC",
             "side": "B",
             "size": "900.0",  # High but not exceeding limit
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)

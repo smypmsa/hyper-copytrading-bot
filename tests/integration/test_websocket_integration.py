@@ -1,17 +1,21 @@
 """
 Tests for WebSocketManager component.
 """
+
 import pytest
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
-from datetime import datetime
+from unittest.mock import AsyncMock, patch
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from trading.websocket_manager import (
-    WebSocketManager, WebSocketError, WebSocketConnectionError, WebSocketTimeoutError
+    WebSocketManager,
+    WebSocketError,
+    WebSocketConnectionError,
+    WebSocketTimeoutError,
 )
 
 
@@ -44,8 +48,12 @@ class TestWebSocketManager:
     @pytest.mark.asyncio
     async def test_connect_success(self, ws_manager, mock_websocket):
         """Test successful WebSocket connection"""
-        with patch('websockets.connect', return_value=mock_websocket):
-            with patch.object(ws_manager, '_test_dns_resolution', return_value=None):
+        async def mock_connect(*args, **kwargs):
+            return mock_websocket
+
+        with patch("websockets.connect", side_effect=mock_connect):
+            with patch.object(ws_manager, "_test_dns_resolution") as mock_dns:
+                mock_dns.return_value = None  # This is fine since it's patched
                 await ws_manager.connect()
 
                 assert ws_manager.connection == mock_websocket
@@ -55,14 +63,17 @@ class TestWebSocketManager:
     @pytest.mark.asyncio
     async def test_connect_timeout(self, ws_manager):
         """Test connection timeout"""
-        with patch('websockets.connect', side_effect=asyncio.TimeoutError()):
+        with patch("websockets.connect", side_effect=asyncio.TimeoutError()):
             with pytest.raises(WebSocketTimeoutError):
                 await ws_manager.connect()
 
     @pytest.mark.asyncio
     async def test_connect_connection_refused(self, ws_manager):
         """Test connection refused error"""
-        with patch('websockets.connect', side_effect=ConnectionRefusedError("Connection refused")):
+        with patch(
+            "websockets.connect",
+            side_effect=ConnectionRefusedError("Connection refused"),
+        ):
             with pytest.raises(WebSocketConnectionError):
                 await ws_manager.connect()
 
@@ -143,6 +154,7 @@ class TestWebSocketManager:
     @pytest.mark.asyncio
     async def test_register_event_handler(self, ws_manager):
         """Test registering event handlers"""
+
         def test_handler(event):
             pass
 
@@ -154,14 +166,16 @@ class TestWebSocketManager:
     @pytest.mark.asyncio
     async def test_start_monitoring_success(self, ws_manager, mock_websocket):
         """Test starting monitoring successfully"""
-        with patch.object(ws_manager, 'connect', return_value=None):
+        with patch.object(ws_manager, "connect", return_value=None):
             result = await ws_manager.start_monitoring()
             assert result is True
 
     @pytest.mark.asyncio
     async def test_start_monitoring_fallback(self, ws_manager):
         """Test starting monitoring with fallback"""
-        with patch.object(ws_manager, 'connect', side_effect=WebSocketConnectionError("Failed")):
+        with patch.object(
+            ws_manager, "connect", side_effect=WebSocketConnectionError("Failed")
+        ):
             result = await ws_manager.start_monitoring(fallback_mode=True)
             assert result is False
 
@@ -213,8 +227,8 @@ class TestWebSocketManager:
             "channel": "userFills",
             "data": {
                 "user": "0x123456789abcdef",
-                "fills": [{"coin": "BTC", "size": "1.0"}]
-            }
+                "fills": [{"coin": "BTC", "size": "1.0"}],
+            },
         }
 
         await ws_manager._handle_message(message)
@@ -235,10 +249,7 @@ class TestWebSocketManager:
 
         message = {
             "channel": "userEvents",
-            "data": {
-                "user": "0x123456789abcdef",
-                "eventType": "userEvent"
-            }
+            "data": {"user": "0x123456789abcdef", "eventType": "userEvent"},
         }
 
         await ws_manager._handle_message(message)
@@ -258,11 +269,7 @@ class TestWebSocketManager:
 
         message = {
             "channel": "trades",
-            "data": {
-                "coin": "BTC",
-                "price": "50000",
-                "size": "1.0"
-            }
+            "data": {"coin": "BTC", "price": "50000", "size": "1.0"},
         }
 
         await ws_manager._handle_message(message)
@@ -315,14 +322,14 @@ class TestWebSocketManager:
     @pytest.mark.asyncio
     async def test_test_dns_resolution_success(self, ws_manager):
         """Test DNS resolution success"""
-        with patch('socket.gethostbyname', return_value="1.2.3.4"):
+        with patch("socket.gethostbyname", return_value="1.2.3.4"):
             # Should not raise exception
             await ws_manager._test_dns_resolution()
 
     @pytest.mark.asyncio
     async def test_test_dns_resolution_failure(self, ws_manager):
         """Test DNS resolution failure"""
-        with patch('socket.gethostbyname', side_effect=Exception("DNS failed")):
+        with patch("socket.gethostbyname", side_effect=Exception("DNS failed")):
             with pytest.raises(Exception):
                 await ws_manager._test_dns_resolution()
 

@@ -1,9 +1,9 @@
 """
 WebSocket manager for leader account monitoring.
 """
+
 import asyncio
-import json
-from typing import Dict, List, Any, Callable, Optional
+from typing import Dict, Any, Callable
 import structlog
 from datetime import datetime
 
@@ -12,6 +12,7 @@ logger = structlog.get_logger()
 
 class WebSocketError(Exception):
     """WebSocket connection error"""
+
     pass
 
 
@@ -50,7 +51,7 @@ class WebSocketManager:
             self.subscriptions[leader_address] = {
                 "address": leader_address,
                 "subscribed_at": datetime.utcnow().isoformat(),
-                "active": True
+                "active": True,
             }
             logger.info("Subscribed to leader", address=leader_address)
 
@@ -91,8 +92,8 @@ class WebSocketManager:
                             "side": "B",
                             "px": "2500.0",
                             "sz": "1.0",
-                            "time": int(datetime.utcnow().timestamp() * 1000)
-                        }
+                            "time": int(datetime.utcnow().timestamp() * 1000),
+                        },
                     },
                     {
                         "type": "order",
@@ -102,9 +103,9 @@ class WebSocketManager:
                             "side": "A",
                             "limitPx": "45000.0",
                             "sz": "0.1",
-                            "time": int(datetime.utcnow().timestamp() * 1000)
-                        }
-                    }
+                            "time": int(datetime.utcnow().timestamp() * 1000),
+                        },
+                    },
                 ]
 
                 for event in dummy_events:
@@ -126,9 +127,9 @@ class WebSocketManager:
                 try:
                     await handler(event)
                 except Exception as e:
-                    logger.error("Error in event handler",
-                               event_type=event_type,
-                               error=str(e))
+                    logger.error(
+                        "Error in event handler", event_type=event_type, error=str(e)
+                    )
 
     async def _reconnect(self):
         """Reconnect logic with exponential backoff"""
@@ -140,8 +141,10 @@ class WebSocketManager:
                 return True
             except Exception as e:
                 attempt += 1
-                delay = min(self.reconnect_delay * (2 ** attempt), 300)  # Max 5 min
-                logger.error("Reconnect failed", attempt=attempt, next_delay=delay, error=str(e))
+                delay = min(self.reconnect_delay * (2**attempt), 300)  # Max 5 min
+                logger.error(
+                    "Reconnect failed", attempt=attempt, next_delay=delay, error=str(e)
+                )
                 await asyncio.sleep(delay)
 
         return False
@@ -152,7 +155,6 @@ class WebSocketManager:
             "connected": self.connection is not None,
             "subscriptions": list(self.subscriptions.keys()),
             "active_subscriptions": [
-                addr for addr, sub in self.subscriptions.items()
-                if sub["active"]
-            ]
+                addr for addr, sub in self.subscriptions.items() if sub["active"]
+            ],
         }

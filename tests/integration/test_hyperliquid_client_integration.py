@@ -1,13 +1,14 @@
 """
 Tests for HyperliquidClient functionality.
 """
+
 import pytest
-import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from api.hyperliquid_client import HyperliquidClient, TradingError, ValidationError
 
@@ -21,13 +22,11 @@ class TestHyperliquidClient:
         info = MagicMock()
         info.user_state.return_value = {
             "assetPositions": [],
-            "crossMarginSummary": {"accountValue": "10000"}
+            "crossMarginSummary": {"accountValue": "10000"},
         }
         info.open_orders.return_value = []
         info.all_mids.return_value = {"BTC": "50000"}
-        info.meta.return_value = {
-            "universe": [{"name": "BTC", "szDecimals": 5}]
-        }
+        info.meta.return_value = {"universe": [{"name": "BTC", "szDecimals": 5}]}
         return info
 
     @pytest.fixture
@@ -36,14 +35,14 @@ class TestHyperliquidClient:
         exchange = MagicMock()
         exchange.order.return_value = {
             "status": "ok",
-            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}}
+            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}},
         }
         return exchange
 
     @pytest.fixture
     def hyperliquid_client(self, mock_info):
         """Create HyperliquidClient with mocks"""
-        with patch('api.hyperliquid_client.Info', return_value=mock_info):
+        with patch("api.hyperliquid_client.Info", return_value=mock_info):
             client = HyperliquidClient(testnet=True, enable_rate_limiting=False)
             return client
 
@@ -67,14 +66,20 @@ class TestHyperliquidClient:
     def test_validate_ethereum_address(self, hyperliquid_client):
         """Test Ethereum address validation"""
         # Valid addresses
-        assert hyperliquid_client._validate_ethereum_address("0x1234567890abcdef1234567890abcdef12345678")
-        assert hyperliquid_client._validate_ethereum_address("1234567890abcdef1234567890abcdef12345678")
+        assert hyperliquid_client._validate_ethereum_address(
+            "0x1234567890abcdef1234567890abcdef12345678"
+        )
+        assert hyperliquid_client._validate_ethereum_address(
+            "1234567890abcdef1234567890abcdef12345678"
+        )
 
         # Invalid addresses
         assert not hyperliquid_client._validate_ethereum_address("")
         assert not hyperliquid_client._validate_ethereum_address("invalid")
         assert not hyperliquid_client._validate_ethereum_address("0x123")  # Too short
-        assert not hyperliquid_client._validate_ethereum_address("0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG")  # Invalid hex
+        assert not hyperliquid_client._validate_ethereum_address(
+            "0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"
+        )  # Invalid hex
 
     @pytest.mark.asyncio
     async def test_get_user_state_success(self, hyperliquid_client, mock_info):
@@ -111,9 +116,7 @@ class TestHyperliquidClient:
     async def test_get_open_orders_success(self, hyperliquid_client, mock_info):
         """Test successful open orders retrieval"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
-        mock_info.open_orders.return_value = [
-            {"oid": 123, "coin": "BTC", "sz": "0.1"}
-        ]
+        mock_info.open_orders.return_value = [{"oid": 123, "coin": "BTC", "sz": "0.1"}]
 
         result = await hyperliquid_client.get_open_orders(user_address)
 
@@ -142,7 +145,7 @@ class TestHyperliquidClient:
             "sz": "0.1",
             "limit_px": "50000",
             "order_type": {"limit": {"tif": "Gtc"}},
-            "reduce_only": False
+            "reduce_only": False,
         }
 
         result = await hyperliquid_client.place_order(order_request)
@@ -164,7 +167,10 @@ class TestHyperliquidClient:
     async def test_place_order_failure(self, hyperliquid_client, mock_exchange):
         """Test order placement failure"""
         hyperliquid_client.exchange = mock_exchange
-        mock_exchange.order.return_value = {"status": "error", "response": "Order failed"}
+        mock_exchange.order.return_value = {
+            "status": "error",
+            "response": "Order failed",
+        }
 
         order_request = {"coin": "BTC", "is_buy": True, "sz": "0.1"}
 
@@ -188,7 +194,10 @@ class TestHyperliquidClient:
     async def test_cancel_order_failure(self, hyperliquid_client, mock_exchange):
         """Test order cancellation failure"""
         hyperliquid_client.exchange = mock_exchange
-        mock_exchange.cancel.return_value = {"status": "error", "response": "Cancel failed"}
+        mock_exchange.cancel.return_value = {
+            "status": "error",
+            "response": "Cancel failed",
+        }
 
         with pytest.raises(TradingError) as exc_info:
             await hyperliquid_client.cancel_order(12345, "BTC")
@@ -222,7 +231,7 @@ class TestHyperliquidClient:
             "sz": "0.1",
             "limit_px": "50000",
             "order_type": {"limit": {"tif": "Gtc"}},
-            "reduce_only": False
+            "reduce_only": False,
         }
 
         hl_order = hyperliquid_client._convert_order_format(order_request)
@@ -314,7 +323,7 @@ class TestHyperliquidClient:
             await hyperliquid_client.get_user_state("invalid")
 
         # Check that correlation ID is present
-        assert hasattr(exc_info.value, 'correlation_id')
+        assert hasattr(exc_info.value, "correlation_id")
         assert exc_info.value.correlation_id is not None
 
 

@@ -1,4 +1,4 @@
-.PHONY: help install test lint format clean build run deploy
+.PHONY: help install install-dev install-test install-lint install-security install-prod test lint format clean build run deploy
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -6,8 +6,23 @@ help: ## Show this help message
 	@echo 'Available targets:'
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Install dependencies
-	uv sync
+install: ## Install all dependencies (runtime + all dev groups)
+	uv sync --group all
+
+install-dev: ## Install development tools (lint + security)
+	uv sync --group dev
+
+install-test: ## Install test dependencies only
+	uv sync --group test
+
+install-lint: ## Install linting tools only
+	uv sync --group lint
+
+install-security: ## Install security scanning tools only
+	uv sync --group security
+
+install-prod: ## Install production dependencies only
+	uv sync --no-dev
 
 test: ## Run tests
 	uv run pytest tests/ -v
@@ -23,10 +38,10 @@ test-coverage: ## Run tests with coverage
 
 lint: ## Run linting
 	uv run ruff check src/ tests/
-	uv run mypy src/
+	uv run mypy src/ --ignore-missing-imports
 
 format: ## Format code
-	uv run black src/ tests/
+	uv run ruff format src/ tests/
 	uv run ruff check --fix src/ tests/
 
 clean: ## Clean build artifacts

@@ -1,14 +1,15 @@
 """
 Tests for PositionTracker component.
 """
+
 import pytest
-import asyncio
 from unittest.mock import AsyncMock
 from datetime import datetime, timedelta
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from trading.position_tracker import PositionTracker
 
@@ -28,7 +29,7 @@ class TestPositionTracker:
                         "szi": "1.5",
                         "entryPx": "50000",
                         "unrealizedPnl": "1500",
-                        "marginUsed": "5000"
+                        "marginUsed": "5000",
                     }
                 },
                 {
@@ -37,14 +38,11 @@ class TestPositionTracker:
                         "szi": "10.0",
                         "entryPx": "3000",
                         "unrealizedPnl": "-500",
-                        "marginUsed": "3000"
+                        "marginUsed": "3000",
                     }
-                }
+                },
             ],
-            "crossMarginSummary": {
-                "accountValue": "100000",
-                "totalMarginUsed": "8000"
-            }
+            "crossMarginSummary": {"accountValue": "100000", "totalMarginUsed": "8000"},
         }
         return client
 
@@ -80,7 +78,7 @@ class TestPositionTracker:
         user_address = "0x123456789abcdef123456789abcdef123456789a"
         mock_client.get_user_state.return_value = {
             "assetPositions": [],
-            "crossMarginSummary": {"accountValue": "1000"}
+            "crossMarginSummary": {"accountValue": "1000"},
         }
 
         positions = await position_tracker.sync_positions(user_address)
@@ -100,7 +98,7 @@ class TestPositionTracker:
                 "entry_price": "45000",
                 "unrealized_pnl": "2000",
                 "margin_used": "4500",
-                "last_updated": datetime.utcnow().isoformat()
+                "last_updated": datetime.utcnow().isoformat(),
             }
         }
 
@@ -113,7 +111,9 @@ class TestPositionTracker:
         assert positions == cached_positions
 
     @pytest.mark.asyncio
-    async def test_get_current_positions_sync_needed(self, position_tracker, mock_client):
+    async def test_get_current_positions_sync_needed(
+        self, position_tracker, mock_client
+    ):
         """Test getting current positions when sync is needed"""
         user_address = "0x123456789abcdef123456789abcdef123456789a"
 
@@ -155,7 +155,9 @@ class TestPositionTracker:
         assert len(status["last_sync_times"]) == 2
 
     @pytest.mark.asyncio
-    async def test_sync_positions_with_malformed_data(self, position_tracker, mock_client):
+    async def test_sync_positions_with_malformed_data(
+        self, position_tracker, mock_client
+    ):
         """Test syncing positions with malformed API data"""
         user_address = "0x123456789abcdef123456789abcdef123456789a"
         mock_client.get_user_state.return_value = {
@@ -164,16 +166,10 @@ class TestPositionTracker:
                     "position": {
                         # Missing coin field
                         "szi": "1.5",
-                        "entryPx": "50000"
+                        "entryPx": "50000",
                     }
                 },
-                {
-                    "position": {
-                        "coin": "ETH",
-                        "szi": "10.0",
-                        "entryPx": "3000"
-                    }
-                }
+                {"position": {"coin": "ETH", "szi": "10.0", "entryPx": "3000"}},
             ]
         }
 
@@ -201,7 +197,7 @@ class TestPositionTracker:
                 "assetPositions": [
                     {"position": {"coin": "ETH", "szi": "5.0", "entryPx": "3000"}}
                 ]
-            }
+            },
         }
 
         mock_client.get_user_state.side_effect = lambda addr: responses[addr]
@@ -225,7 +221,7 @@ class TestPositionTracker:
 
         # Check that last_updated timestamp is reasonable
         for coin, position in positions.items():
-            last_updated = datetime.fromisoformat(position["last_updated"])
+            last_updated = position.last_updated
             assert before_sync <= last_updated <= after_sync
 
         # Check that last_update tracking timestamp is set
@@ -258,7 +254,10 @@ class TestPositionTracker:
 
         # Test calculating PnL
         from decimal import Decimal
-        pnl = await position_tracker.calculate_position_pnl(user_address, "BTC", Decimal("55000"))
+
+        pnl = await position_tracker.calculate_position_pnl(
+            user_address, "BTC", Decimal("55000")
+        )
         assert pnl is not None
 
         # Test getting positions by coin

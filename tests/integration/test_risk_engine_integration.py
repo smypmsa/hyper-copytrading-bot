@@ -1,15 +1,16 @@
 """
 Tests for the Risk Management Engine.
 """
+
 import pytest
-import asyncio
 from decimal import Decimal
-from datetime import datetime, timedelta
+from datetime import datetime
 from unittest.mock import Mock, AsyncMock
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from risk.engine import RiskEngine, RiskValidationResult, DailyStats
 from risk.portfolio import PortfolioManager, Position, PortfolioSummary
@@ -45,7 +46,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "0.01",  # Smaller size to stay within exposure limits
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -60,7 +61,7 @@ class TestRiskEngine:
         """Test trade validation with missing data"""
         trade_data = {
             "telegram_id": 12345,
-            "symbol": "BTC"
+            "symbol": "BTC",
             # Missing size, side, price
         }
 
@@ -80,7 +81,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "200",  # Exceeds limit
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -99,8 +100,8 @@ class TestRiskEngine:
             telegram_id=telegram_id,
             date=datetime.utcnow(),
             total_trades=50,  # At max
-            total_volume=Decimal('1000'),
-            total_pnl=Decimal('10')
+            total_volume=Decimal("1000"),
+            total_pnl=Decimal("10"),
         )
         risk_engine._daily_stats_cache[telegram_id] = daily_stats
 
@@ -109,7 +110,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "0.1",
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -127,8 +128,8 @@ class TestRiskEngine:
             telegram_id=telegram_id,
             date=datetime.utcnow(),
             total_trades=10,
-            total_volume=Decimal('1000'),
-            total_pnl=Decimal('-150')  # Exceeds -100 default limit
+            total_volume=Decimal("1000"),
+            total_pnl=Decimal("-150"),  # Exceeds -100 default limit
         )
         risk_engine._daily_stats_cache[telegram_id] = daily_stats
 
@@ -137,7 +138,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "0.1",
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -149,36 +150,48 @@ class TestRiskEngine:
     async def test_validate_portfolio_exposure(self, risk_engine):
         """Test portfolio exposure validation"""
         # Mock portfolio value to make exposure calculation predictable
-        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(return_value=Decimal('10000'))
-        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(return_value=Decimal('0'))
+        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(
+            return_value=Decimal("10000")
+        )
+        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(
+            return_value=Decimal("0")
+        )
 
         trade_data = {
             "telegram_id": 12345,
             "symbol": "BTC",
             "size": "10",  # Size * price = 500000, which is 50x portfolio value
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
 
         assert result.valid is False
-        assert "Position exposure" in result.reason and "exceeds maximum" in result.reason
+        assert (
+            "Position exposure" in result.reason and "exceeds maximum" in result.reason
+        )
 
     @pytest.mark.asyncio
     async def test_validate_leverage_limits(self, risk_engine):
         """Test leverage limits validation"""
         # Mock portfolio manager to allow this test
-        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(return_value=Decimal('100000'))
-        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(return_value=Decimal('0'))
-        risk_engine.portfolio_manager.get_account_balance = AsyncMock(return_value=Decimal('1000'))
+        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(
+            return_value=Decimal("100000")
+        )
+        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(
+            return_value=Decimal("0")
+        )
+        risk_engine.portfolio_manager.get_account_balance = AsyncMock(
+            return_value=Decimal("1000")
+        )
 
         trade_data = {
             "telegram_id": 12345,
             "symbol": "BTC",
             "size": "0.12",  # Size * price = 6000, leverage = 6x (exceeds 5x limit)
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -190,19 +203,15 @@ class TestRiskEngine:
     async def test_update_daily_stats(self, risk_engine):
         """Test daily stats update functionality"""
         telegram_id = 12345
-        trade_data = {
-            "size": "0.1",
-            "price": "50000",
-            "pnl": "100"
-        }
+        trade_data = {"size": "0.1", "price": "50000", "pnl": "100"}
 
         await risk_engine.update_daily_stats(telegram_id, trade_data)
 
         assert telegram_id in risk_engine._daily_stats_cache
         stats = risk_engine._daily_stats_cache[telegram_id]
         assert stats.total_trades == 1
-        assert stats.total_volume == Decimal('5000')  # 0.1 * 50000
-        assert stats.total_pnl == Decimal('100')
+        assert stats.total_volume == Decimal("5000")  # 0.1 * 50000
+        assert stats.total_pnl == Decimal("100")
 
     @pytest.mark.asyncio
     async def test_get_user_limits_from_database(self, risk_engine, mock_db_manager):
@@ -210,11 +219,9 @@ class TestRiskEngine:
         telegram_id = 12345
 
         # Mock database response
-        mock_db_manager.execute_query.return_value = [{
-            "max_position_size": "500",
-            "max_daily_loss": "50",
-            "max_leverage": 3
-        }]
+        mock_db_manager.execute_query.return_value = [
+            {"max_position_size": "500", "max_daily_loss": "50", "max_leverage": 3}
+        ]
 
         limits = await risk_engine.get_user_limits(telegram_id)
 
@@ -223,7 +230,9 @@ class TestRiskEngine:
         assert limits["max_leverage"] == 3
 
     @pytest.mark.asyncio
-    async def test_get_user_limits_fallback_to_defaults(self, risk_engine, mock_db_manager):
+    async def test_get_user_limits_fallback_to_defaults(
+        self, risk_engine, mock_db_manager
+    ):
         """Test fallback to default limits when database fails"""
         telegram_id = 12345
 
@@ -232,16 +241,25 @@ class TestRiskEngine:
 
         limits = await risk_engine.get_user_limits(telegram_id)
 
-        assert limits["max_position_size"] == risk_engine.default_limits["max_position_size"]
+        assert (
+            limits["max_position_size"]
+            == risk_engine.default_limits["max_position_size"]
+        )
         assert limits["max_daily_loss"] == risk_engine.default_limits["max_daily_loss"]
 
     @pytest.mark.asyncio
     async def test_risk_score_calculation(self, risk_engine):
         """Test risk score calculation in various scenarios"""
         # Mock portfolio values to allow acceptable risk
-        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(return_value=Decimal('100000'))
-        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(return_value=Decimal('0'))
-        risk_engine.portfolio_manager.get_account_balance = AsyncMock(return_value=Decimal('100000'))
+        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(
+            return_value=Decimal("100000")
+        )
+        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(
+            return_value=Decimal("0")
+        )
+        risk_engine.portfolio_manager.get_account_balance = AsyncMock(
+            return_value=Decimal("100000")
+        )
 
         # Test with high but acceptable risk
         trade_data = {
@@ -249,7 +267,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "0.03",  # Keep within portfolio exposure limits
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -262,12 +280,20 @@ class TestRiskEngine:
     async def test_suggested_size_adjustment(self, risk_engine):
         """Test suggested size adjustment when position would exceed limits"""
         # Mock portfolio values to allow position size test
-        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(return_value=Decimal('1000000'))  # Large portfolio
-        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(return_value=Decimal('0'))
-        risk_engine.portfolio_manager.get_account_balance = AsyncMock(return_value=Decimal('1000000'))
+        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(
+            return_value=Decimal("1000000")
+        )  # Large portfolio
+        risk_engine.portfolio_manager.get_total_exposure = AsyncMock(
+            return_value=Decimal("0")
+        )
+        risk_engine.portfolio_manager.get_account_balance = AsyncMock(
+            return_value=Decimal("1000000")
+        )
 
         # Mock current position to be near limit
-        risk_engine.portfolio_manager.get_current_position = AsyncMock(return_value=Decimal('800'))
+        risk_engine.portfolio_manager.get_current_position = AsyncMock(
+            return_value=Decimal("800")
+        )
         risk_engine.default_limits["max_position_size"] = Decimal("1000")
 
         trade_data = {
@@ -275,7 +301,7 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "100",  # Smaller size to test position adjustment, not portfolio exposure
             "side": "B",
-            "price": "1000"  # Lower price to stay within portfolio exposure
+            "price": "1000",  # Lower price to stay within portfolio exposure
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -290,11 +316,7 @@ class TestRiskEngine:
     async def test_daily_stats_persistence(self, risk_engine, mock_db_manager):
         """Test daily stats are saved to database"""
         telegram_id = 12345
-        trade_data = {
-            "size": "0.1",
-            "price": "50000",
-            "pnl": "100"
-        }
+        trade_data = {"size": "0.1", "price": "50000", "pnl": "100"}
 
         await risk_engine.update_daily_stats(telegram_id, trade_data)
 
@@ -307,14 +329,16 @@ class TestRiskEngine:
     async def test_error_handling_in_validation(self, risk_engine):
         """Test error handling during trade validation"""
         # Mock portfolio manager to raise exception
-        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(side_effect=Exception("API Error"))
+        risk_engine.portfolio_manager.get_portfolio_value = AsyncMock(
+            side_effect=Exception("API Error")
+        )
 
         trade_data = {
             "telegram_id": 12345,
             "symbol": "BTC",
             "size": "0.1",
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         result = await risk_engine.validate_trade(trade_data)
@@ -330,18 +354,28 @@ class TestRiskEngine:
             "symbol": "BTC",
             "size": "0.1",
             "side": "B",
-            "price": "50000"
+            "price": "50000",
         }
 
         # Mock all validation methods to track calls
         original_methods = {}
-        for method_name in ['_validate_position_size', '_validate_daily_limits',
-                          '_validate_portfolio_exposure', '_validate_leverage_limits',
-                          '_validate_risk_thresholds']:
+        for method_name in [
+            "_validate_position_size",
+            "_validate_daily_limits",
+            "_validate_portfolio_exposure",
+            "_validate_leverage_limits",
+            "_validate_risk_thresholds",
+        ]:
             original_methods[method_name] = getattr(risk_engine, method_name)
-            setattr(risk_engine, method_name, AsyncMock(return_value=RiskValidationResult(
-                valid=True, reason="OK", risk_score=0.1
-            )))
+            setattr(
+                risk_engine,
+                method_name,
+                AsyncMock(
+                    return_value=RiskValidationResult(
+                        valid=True, reason="OK", risk_score=0.1
+                    )
+                ),
+            )
 
         await risk_engine.validate_trade(trade_data)
 
@@ -378,7 +412,9 @@ class TestPortfolioManager:
         return PortfolioManager(mock_hyperliquid_client, mock_db_manager)
 
     @pytest.mark.asyncio
-    async def test_get_portfolio_value_from_api(self, portfolio_manager, mock_hyperliquid_client, mock_db_manager):
+    async def test_get_portfolio_value_from_api(
+        self, portfolio_manager, mock_hyperliquid_client, mock_db_manager
+    ):
         """Test getting portfolio value from API"""
         telegram_id = 12345
 
@@ -395,7 +431,9 @@ class TestPortfolioManager:
         assert value == Decimal("15000.50")
 
     @pytest.mark.asyncio
-    async def test_get_positions_from_api(self, portfolio_manager, mock_hyperliquid_client, mock_db_manager):
+    async def test_get_positions_from_api(
+        self, portfolio_manager, mock_hyperliquid_client, mock_db_manager
+    ):
         """Test getting positions from API"""
         telegram_id = 12345
 
@@ -406,21 +444,13 @@ class TestPortfolioManager:
         mock_hyperliquid_client.get_user_state.return_value = {
             "assetPositions": [
                 {
-                    "position": {
-                        "coin": "BTC",
-                        "szi": "0.5",
-                        "entryPx": "50000"
-                    },
-                    "markPx": "51000"
+                    "position": {"coin": "BTC", "szi": "0.5", "entryPx": "50000"},
+                    "markPx": "51000",
                 },
                 {
-                    "position": {
-                        "coin": "ETH",
-                        "szi": "-2.0",
-                        "entryPx": "3000"
-                    },
-                    "markPx": "2950"
-                }
+                    "position": {"coin": "ETH", "szi": "-2.0", "entryPx": "3000"},
+                    "markPx": "2950",
+                },
             ]
         }
 
@@ -446,7 +476,7 @@ class TestPortfolioManager:
         # Mock positions
         positions = [
             Position("BTC", Decimal("0.5"), Decimal("50000"), Decimal("51000"), "long"),
-            Position("ETH", Decimal("-2.0"), Decimal("3000"), Decimal("2950"), "short")
+            Position("ETH", Decimal("-2.0"), Decimal("3000"), Decimal("2950"), "short"),
         ]
         portfolio_manager._positions_cache[telegram_id] = positions
 
@@ -463,7 +493,9 @@ class TestPortfolioManager:
         telegram_id = 12345
         portfolio_manager._positions_cache[telegram_id] = []
 
-        await portfolio_manager.update_position(telegram_id, "BTC", Decimal("0.5"), Decimal("50000"))
+        await portfolio_manager.update_position(
+            telegram_id, "BTC", Decimal("0.5"), Decimal("50000")
+        )
 
         positions = portfolio_manager._positions_cache[telegram_id]
         assert len(positions) == 1
@@ -477,11 +509,15 @@ class TestPortfolioManager:
         telegram_id = 12345
 
         # Start with existing position
-        existing_position = Position("BTC", Decimal("0.3"), Decimal("48000"), Decimal("50000"), "long")
+        existing_position = Position(
+            "BTC", Decimal("0.3"), Decimal("48000"), Decimal("50000"), "long"
+        )
         portfolio_manager._positions_cache[telegram_id] = [existing_position]
 
         # Add to position
-        await portfolio_manager.update_position(telegram_id, "BTC", Decimal("0.2"), Decimal("52000"))
+        await portfolio_manager.update_position(
+            telegram_id, "BTC", Decimal("0.2"), Decimal("52000")
+        )
 
         positions = portfolio_manager._positions_cache[telegram_id]
         assert len(positions) == 1
@@ -498,11 +534,15 @@ class TestPortfolioManager:
         telegram_id = 12345
 
         # Start with existing position
-        existing_position = Position("BTC", Decimal("0.5"), Decimal("50000"), Decimal("51000"), "long")
+        existing_position = Position(
+            "BTC", Decimal("0.5"), Decimal("50000"), Decimal("51000"), "long"
+        )
         portfolio_manager._positions_cache[telegram_id] = [existing_position]
 
         # Close position
-        await portfolio_manager.update_position(telegram_id, "BTC", Decimal("-0.5"), Decimal("52000"))
+        await portfolio_manager.update_position(
+            telegram_id, "BTC", Decimal("-0.5"), Decimal("52000")
+        )
 
         positions = portfolio_manager._positions_cache[telegram_id]
         assert len(positions) == 0  # Position should be removed
@@ -515,13 +555,18 @@ class TestPortfolioManager:
         # Mock positions
         positions = [
             Position("BTC", Decimal("0.5"), Decimal("50000"), Decimal("51000"), "long"),
-            Position("ETH", Decimal("2.0"), Decimal("3000"), Decimal("2950"), "long")
+            Position("ETH", Decimal("2.0"), Decimal("3000"), Decimal("2950"), "long"),
         ]
         portfolio_manager._positions_cache[telegram_id] = positions
+        portfolio_manager._last_update[telegram_id] = datetime.utcnow()
 
         # Mock portfolio value
-        portfolio_manager.get_portfolio_value = AsyncMock(return_value=Decimal("100000"))
-        portfolio_manager.get_account_balance = AsyncMock(return_value=Decimal("100000"))
+        portfolio_manager.get_portfolio_value = AsyncMock(
+            return_value=Decimal("100000")
+        )
+        portfolio_manager.get_account_balance = AsyncMock(
+            return_value=Decimal("100000")
+        )
 
         summary = await portfolio_manager.get_portfolio_summary(telegram_id)
 
@@ -542,7 +587,9 @@ class TestPortfolioManager:
         telegram_id = 12345
 
         # Set up cache
-        positions = [Position("BTC", Decimal("0.5"), Decimal("50000"), Decimal("51000"), "long")]
+        positions = [
+            Position("BTC", Decimal("0.5"), Decimal("50000"), Decimal("51000"), "long")
+        ]
         portfolio_manager._positions_cache[telegram_id] = positions
         portfolio_manager._last_update[telegram_id] = datetime.utcnow()
 
@@ -584,33 +631,43 @@ class TestRiskEnginePositionTracking:
 
         # Test initial position (should be flat)
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
-        assert position["size"] == Decimal('0')
+        assert position["size"] == Decimal("0")
         assert position["side"] == "flat"
 
         # Test opening long position
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("0.5"), "B", Decimal("50000"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("0.5"), "B", Decimal("50000")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("0.5")
         assert position["side"] == "long"
         assert position["avg_price"] == Decimal("50000")
 
         # Test adding to long position
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("0.3"), "B", Decimal("51000"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("0.3"), "B", Decimal("51000")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("0.8")
         assert position["side"] == "long"
         # Check weighted average price calculation
-        expected_avg = (Decimal("0.5") * Decimal("50000") + Decimal("0.3") * Decimal("51000")) / Decimal("0.8")
+        expected_avg = (
+            Decimal("0.5") * Decimal("50000") + Decimal("0.3") * Decimal("51000")
+        ) / Decimal("0.8")
         assert abs(position["avg_price"] - expected_avg) < Decimal("0.01")
 
         # Test partial close
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("0.3"), "A", Decimal("52000"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("0.3"), "A", Decimal("52000")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("0.5")
         assert position["side"] == "long"
 
         # Test position flip to short
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("1.0"), "A", Decimal("53000"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("1.0"), "A", Decimal("53000")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("0.5")
         assert position["side"] == "short"
@@ -621,8 +678,12 @@ class TestRiskEnginePositionTracking:
         user_id = "test_user_456"
 
         # Add positions for multiple coins
-        risk_engine_with_tracking.update_position(user_id, "BTC", Decimal("0.1"), "B", Decimal("50000"))
-        risk_engine_with_tracking.update_position(user_id, "ETH", Decimal("2.0"), "B", Decimal("3000"))
+        risk_engine_with_tracking.update_position(
+            user_id, "BTC", Decimal("0.1"), "B", Decimal("50000")
+        )
+        risk_engine_with_tracking.update_position(
+            user_id, "ETH", Decimal("2.0"), "B", Decimal("3000")
+        )
 
         all_positions = risk_engine_with_tracking.get_all_positions(user_id)
         assert len(all_positions) == 2
@@ -637,14 +698,16 @@ class TestRiskEnginePositionTracking:
         coin = "SOL"
 
         # Create position
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("10.0"), "B", Decimal("100"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("10.0"), "B", Decimal("100")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("10.0")
 
         # Clear position
         risk_engine_with_tracking.clear_position(user_id, coin)
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
-        assert position["size"] == Decimal('0')
+        assert position["size"] == Decimal("0")
         assert position["side"] == "flat"
 
     def test_get_position_summary(self, risk_engine_with_tracking):
@@ -652,9 +715,15 @@ class TestRiskEnginePositionTracking:
         user_id = "test_user_summary"
 
         # Create mixed positions
-        risk_engine_with_tracking.update_position(user_id, "BTC", Decimal("0.5"), "B", Decimal("50000"))  # Long
-        risk_engine_with_tracking.update_position(user_id, "ETH", Decimal("2.0"), "A", Decimal("3000"))   # Short
-        risk_engine_with_tracking.update_position(user_id, "SOL", Decimal("0"), "B", Decimal("100"))     # Flat
+        risk_engine_with_tracking.update_position(
+            user_id, "BTC", Decimal("0.5"), "B", Decimal("50000")
+        )  # Long
+        risk_engine_with_tracking.update_position(
+            user_id, "ETH", Decimal("2.0"), "A", Decimal("3000")
+        )  # Short
+        risk_engine_with_tracking.update_position(
+            user_id, "SOL", Decimal("0"), "B", Decimal("100")
+        )  # Flat
 
         summary = risk_engine_with_tracking.get_position_summary(user_id)
         assert summary["total_positions"] == 3
@@ -663,7 +732,9 @@ class TestRiskEnginePositionTracking:
         assert summary["flat_positions"] == 1
 
         # Check total exposure calculation
-        expected_exposure = Decimal("0.5") * Decimal("50000") + Decimal("2.0") * Decimal("3000")
+        expected_exposure = Decimal("0.5") * Decimal("50000") + Decimal(
+            "2.0"
+        ) * Decimal("3000")
         assert summary["total_exposure"] == expected_exposure
 
     def test_position_tracking_edge_cases(self, risk_engine_with_tracking):
@@ -672,8 +743,12 @@ class TestRiskEnginePositionTracking:
         coin = "AVAX"
 
         # Test position flip from short to long
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("1.0"), "A", Decimal("20"))  # Short 1.0
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("2.0"), "B", Decimal("21"))  # Buy 2.0, flip to long 1.0
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("1.0"), "A", Decimal("20")
+        )  # Short 1.0
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("2.0"), "B", Decimal("21")
+        )  # Buy 2.0, flip to long 1.0
 
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("1.0")
@@ -681,7 +756,9 @@ class TestRiskEnginePositionTracking:
         assert position["avg_price"] == Decimal("21")
 
         # Test exact close (should result in flat)
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("1.0"), "A", Decimal("22"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("1.0"), "A", Decimal("22")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("0")
         assert position["side"] == "flat"
@@ -699,7 +776,9 @@ class TestRiskEnginePositionTracking:
         assert position["avg_price"] == Decimal("0")
 
         # Second trade with price (should use the new price)
-        risk_engine_with_tracking.update_position(user_id, coin, Decimal("50"), "B", Decimal("0.1"))
+        risk_engine_with_tracking.update_position(
+            user_id, coin, Decimal("50"), "B", Decimal("0.1")
+        )
         position = risk_engine_with_tracking.get_current_position(user_id, coin)
         assert position["size"] == Decimal("150")
         assert position["avg_price"] == Decimal("0.1")

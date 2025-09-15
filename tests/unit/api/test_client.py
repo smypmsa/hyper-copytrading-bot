@@ -114,7 +114,7 @@ class TestHyperliquidClient:
     @pytest.mark.asyncio
     async def test_get_user_state(self, client):
         """Test getting user state"""
-        user_address = "0x1234567890abcdef"
+        user_address = "0x1234567890abcdef1234567890abcdef12345678"
         expected_data = {
             "assetPositions": [],
             "crossMarginSummary": {"accountValue": "1000.0"},
@@ -206,7 +206,7 @@ class TestHyperliquidClient:
     @pytest.mark.asyncio
     async def test_get_open_orders(self, client_with_keys):
         """Test getting open orders"""
-        user_address = "0x1234567890abcdef"
+        user_address = "0x1234567890abcdef1234567890abcdef12345678"
         expected_orders = [{"orderId": "123", "coin": "BTC", "side": "B", "sz": "0.1"}]
 
         with patch.object(client_with_keys, "_make_request") as mock_request:
@@ -222,7 +222,7 @@ class TestHyperliquidClient:
     @pytest.mark.asyncio
     async def test_get_user_fills(self, client_with_keys):
         """Test getting user fills"""
-        user_address = "0x1234567890abcdef"
+        user_address = "0x1234567890abcdef1234567890abcdef12345678"
         expected_fills = [{"orderId": "123", "px": "50000", "sz": "0.1", "coin": "BTC"}]
 
         with patch.object(client_with_keys, "_make_request") as mock_request:

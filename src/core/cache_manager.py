@@ -1,11 +1,12 @@
 """
 High-performance caching system with multiple backends and intelligent eviction.
 """
+
 import asyncio
 import time
 import json
 import pickle
-from typing import Dict, Any, Optional, Union, Callable, Set
+from typing import Dict, Any, Optional, Callable, Set
 from datetime import datetime, timedelta
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
@@ -18,6 +19,7 @@ logger = structlog.get_logger()
 @dataclass
 class CacheEntry:
     """Cache entry with metadata"""
+
     key: str
     value: Any
     created_at: datetime
@@ -71,18 +73,18 @@ class MemoryCacheBackend(CacheBackend):
         self.cache: Dict[str, CacheEntry] = {}
         self.access_order: Dict[str, float] = {}  # key -> timestamp
         self.stats = {
-            'hits': 0,
-            'misses': 0,
-            'sets': 0,
-            'deletes': 0,
-            'evictions': 0,
-            'current_size': 0,
-            'current_memory_bytes': 0
+            "hits": 0,
+            "misses": 0,
+            "sets": 0,
+            "deletes": 0,
+            "evictions": 0,
+            "current_size": 0,
+            "current_memory_bytes": 0,
         }
 
     async def get(self, key: str) -> Optional[Any]:
         if key not in self.cache:
-            self.stats['misses'] += 1
+            self.stats["misses"] += 1
             return None
 
         entry = self.cache[key]
@@ -90,7 +92,7 @@ class MemoryCacheBackend(CacheBackend):
         # Check if expired
         if entry.expires_at and datetime.utcnow() > entry.expires_at:
             await self.delete(key)
-            self.stats['misses'] += 1
+            self.stats["misses"] += 1
             return None
 
         # Update access info
@@ -98,7 +100,7 @@ class MemoryCacheBackend(CacheBackend):
         entry.last_accessed = datetime.utcnow()
         self.access_order[key] = time.time()
 
-        self.stats['hits'] += 1
+        self.stats["hits"] += 1
         return entry.value
 
     async def set(self, key: str, value: Any, ttl: Optional[int] = None) -> bool:
@@ -118,23 +120,23 @@ class MemoryCacheBackend(CacheBackend):
                 value=value,
                 created_at=now,
                 expires_at=expires_at,
-                size_bytes=size_bytes
+                size_bytes=size_bytes,
             )
 
             # Remove old entry if exists
             if key in self.cache:
                 old_entry = self.cache[key]
-                self.stats['current_memory_bytes'] -= old_entry.size_bytes
-                self.stats['current_size'] -= 1
+                self.stats["current_memory_bytes"] -= old_entry.size_bytes
+                self.stats["current_size"] -= 1
 
             # Add new entry
             self.cache[key] = entry
             self.access_order[key] = time.time()
 
             # Update stats
-            self.stats['sets'] += 1
-            self.stats['current_size'] += 1
-            self.stats['current_memory_bytes'] += size_bytes
+            self.stats["sets"] += 1
+            self.stats["current_size"] += 1
+            self.stats["current_memory_bytes"] += size_bytes
 
             return True
 
@@ -150,9 +152,9 @@ class MemoryCacheBackend(CacheBackend):
             if key in self.access_order:
                 del self.access_order[key]
 
-            self.stats['deletes'] += 1
-            self.stats['current_size'] -= 1
-            self.stats['current_memory_bytes'] -= entry.size_bytes
+            self.stats["deletes"] += 1
+            self.stats["current_size"] -= 1
+            self.stats["current_memory_bytes"] -= entry.size_bytes
             return True
 
         return False
@@ -160,8 +162,8 @@ class MemoryCacheBackend(CacheBackend):
     async def clear(self) -> bool:
         self.cache.clear()
         self.access_order.clear()
-        self.stats['current_size'] = 0
-        self.stats['current_memory_bytes'] = 0
+        self.stats["current_size"] = 0
+        self.stats["current_memory_bytes"] = 0
         return True
 
     async def exists(self, key: str) -> bool:
@@ -176,13 +178,15 @@ class MemoryCacheBackend(CacheBackend):
         return True
 
     async def get_stats(self) -> Dict[str, Any]:
-        hit_rate = self.stats['hits'] / max(self.stats['hits'] + self.stats['misses'], 1)
+        hit_rate = self.stats["hits"] / max(
+            self.stats["hits"] + self.stats["misses"], 1
+        )
 
         return {
             **self.stats,
-            'hit_rate': hit_rate,
-            'memory_usage_mb': self.stats['current_memory_bytes'] / 1024 / 1024,
-            'fill_rate': self.stats['current_size'] / self.max_size
+            "hit_rate": hit_rate,
+            "memory_usage_mb": self.stats["current_memory_bytes"] / 1024 / 1024,
+            "fill_rate": self.stats["current_size"] / self.max_size,
         }
 
     async def _evict_if_needed(self, incoming_size: int):
@@ -192,7 +196,9 @@ class MemoryCacheBackend(CacheBackend):
             await self._evict_lru()
 
         # Check memory limit
-        while (self.stats['current_memory_bytes'] + incoming_size) > self.max_memory_bytes:
+        while (
+            self.stats["current_memory_bytes"] + incoming_size
+        ) > self.max_memory_bytes:
             if not await self._evict_lru():
                 break  # No more entries to evict
 
@@ -204,7 +210,7 @@ class MemoryCacheBackend(CacheBackend):
         # Find LRU entry
         lru_key = min(self.access_order.keys(), key=lambda k: self.access_order[k])
         await self.delete(lru_key)
-        self.stats['evictions'] += 1
+        self.stats["evictions"] += 1
         return True
 
 
@@ -218,45 +224,42 @@ class CacheManager:
         self.default_ttl = default_ttl
         self.cache_patterns: Dict[str, Dict[str, Any]] = {}
         self.metrics = {
-            'operations': 0,
-            'cache_hits': 0,
-            'cache_misses': 0,
-            'set_operations': 0,
-            'delete_operations': 0
+            "operations": 0,
+            "cache_hits": 0,
+            "cache_misses": 0,
+            "set_operations": 0,
+            "delete_operations": 0,
         }
 
     def configure_pattern(self, pattern: str, ttl: int, tags: Set[str] = None):
         """Configure caching pattern for specific key patterns"""
-        self.cache_patterns[pattern] = {
-            'ttl': ttl,
-            'tags': tags or set()
-        }
+        self.cache_patterns[pattern] = {"ttl": ttl, "tags": tags or set()}
 
     async def get(self, key: str) -> Optional[Any]:
         """Get value from cache"""
-        self.metrics['operations'] += 1
+        self.metrics["operations"] += 1
 
         try:
             value = await self.backend.get(key)
 
             if value is not None:
-                self.metrics['cache_hits'] += 1
+                self.metrics["cache_hits"] += 1
                 logger.debug("Cache hit", key=key)
             else:
-                self.metrics['cache_misses'] += 1
+                self.metrics["cache_misses"] += 1
                 logger.debug("Cache miss", key=key)
 
             return value
 
         except Exception as e:
             logger.error("Cache get failed", key=key, error=str(e))
-            self.metrics['cache_misses'] += 1
+            self.metrics["cache_misses"] += 1
             return None
 
     async def set(self, key: str, value: Any, ttl: Optional[int] = None) -> bool:
         """Set value in cache with optional TTL"""
-        self.metrics['operations'] += 1
-        self.metrics['set_operations'] += 1
+        self.metrics["operations"] += 1
+        self.metrics["set_operations"] += 1
 
         try:
             # Use pattern-specific TTL if available
@@ -278,8 +281,8 @@ class CacheManager:
 
     async def delete(self, key: str) -> bool:
         """Delete value from cache"""
-        self.metrics['operations'] += 1
-        self.metrics['delete_operations'] += 1
+        self.metrics["operations"] += 1
+        self.metrics["delete_operations"] += 1
 
         try:
             success = await self.backend.delete(key)
@@ -290,7 +293,9 @@ class CacheManager:
             logger.error("Cache delete failed", key=key, error=str(e))
             return False
 
-    async def get_or_set(self, key: str, factory: Callable, ttl: Optional[int] = None) -> Any:
+    async def get_or_set(
+        self, key: str, factory: Callable, ttl: Optional[int] = None
+    ) -> Any:
         """Get value from cache or compute and cache it"""
         # Try to get from cache first
         value = await self.get(key)
@@ -321,31 +326,31 @@ class CacheManager:
         """Get comprehensive cache statistics"""
         backend_stats = await self.backend.get_stats()
 
-        hit_rate = self.metrics['cache_hits'] / max(self.metrics['operations'], 1)
+        hit_rate = self.metrics["cache_hits"] / max(self.metrics["operations"], 1)
 
         return {
-            'manager_stats': {
-                **self.metrics,
-                'hit_rate': hit_rate
-            },
-            'backend_stats': backend_stats,
-            'configured_patterns': len(self.cache_patterns)
+            "manager_stats": {**self.metrics, "hit_rate": hit_rate},
+            "backend_stats": backend_stats,
+            "configured_patterns": len(self.cache_patterns),
         }
 
     def _get_ttl_for_key(self, key: str) -> int:
         """Get TTL for a key based on configured patterns"""
         for pattern, config in self.cache_patterns.items():
             if pattern in key:  # Simple pattern matching
-                return config['ttl']
+                return config["ttl"]
 
         return self.default_ttl
 
     def cache_decorator(self, ttl: Optional[int] = None, key_prefix: str = ""):
         """Decorator for caching function results"""
+
         def decorator(func):
             async def async_wrapper(*args, **kwargs):
                 # Generate cache key
-                cache_key = self._generate_cache_key(key_prefix + func.__name__, args, kwargs)
+                cache_key = self._generate_cache_key(
+                    key_prefix + func.__name__, args, kwargs
+                )
 
                 # Try cache first
                 cached_result = await self.get(cache_key)
@@ -359,7 +364,9 @@ class CacheManager:
 
             def sync_wrapper(*args, **kwargs):
                 # Generate cache key
-                cache_key = self._generate_cache_key(key_prefix + func.__name__, args, kwargs)
+                cache_key = self._generate_cache_key(
+                    key_prefix + func.__name__, args, kwargs
+                )
 
                 # For sync functions, we'd need to run async cache operations
                 # This is a simplified version
@@ -376,10 +383,7 @@ class CacheManager:
     def _generate_cache_key(self, prefix: str, args: tuple, kwargs: dict) -> str:
         """Generate a deterministic cache key from function arguments"""
         # Create a hash of the arguments
-        key_data = {
-            'args': args,
-            'kwargs': sorted(kwargs.items()) if kwargs else {}
-        }
+        key_data = {"args": args, "kwargs": sorted(kwargs.items()) if kwargs else {}}
 
         key_json = json.dumps(key_data, sort_keys=True, default=str)
         key_hash = hashlib.md5(key_json.encode()).hexdigest()
@@ -419,7 +423,9 @@ class SmartCache:
 
         # Keep only recent accesses (last hour)
         cutoff_time = now - 3600
-        self.access_patterns[key] = [t for t in self.access_patterns[key] if t > cutoff_time]
+        self.access_patterns[key] = [
+            t for t in self.access_patterns[key] if t > cutoff_time
+        ]
 
         # Get from cache
         value = await self.cache_manager.get(key)
@@ -472,7 +478,11 @@ class SmartCache:
                 if frequency > 0.01:  # More than once per 100 seconds
                     # Check if key exists in cache
                     if not await self.cache_manager.backend.exists(key):
-                        logger.debug("Predictive prefetch opportunity", key=key, frequency=frequency)
+                        logger.debug(
+                            "Predictive prefetch opportunity",
+                            key=key,
+                            frequency=frequency,
+                        )
 
 
 # Utility functions for common caching patterns
@@ -487,6 +497,10 @@ def cache_market_data(cache_manager: CacheManager):
 def cache_database_queries(cache_manager: CacheManager):
     """Configure cache manager for database query patterns"""
     cache_manager.configure_pattern("db_user:", ttl=600, tags={"database", "user"})
-    cache_manager.configure_pattern("db_leaders:", ttl=1800, tags={"database", "leaders"})
-    cache_manager.configure_pattern("db_subscriptions:", ttl=300, tags={"database", "subscriptions"})
+    cache_manager.configure_pattern(
+        "db_leaders:", ttl=1800, tags={"database", "leaders"}
+    )
+    cache_manager.configure_pattern(
+        "db_subscriptions:", ttl=300, tags={"database", "subscriptions"}
+    )
     cache_manager.configure_pattern("db_stats:", ttl=60, tags={"database", "stats"})

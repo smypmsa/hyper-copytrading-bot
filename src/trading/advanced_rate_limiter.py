@@ -1,11 +1,12 @@
 """
 Advanced rate limiting with exponential backoff and circuit breaker patterns.
 """
+
 import asyncio
 import time
 import random
-from typing import Dict, Any, Optional, Callable, Union
-from datetime import datetime, timedelta
+from typing import Dict, Any, Optional, Callable
+from datetime import datetime
 from enum import Enum
 import structlog
 from dataclasses import dataclass
@@ -15,14 +16,16 @@ logger = structlog.get_logger()
 
 class CircuitState(Enum):
     """Circuit breaker states"""
-    CLOSED = "closed"      # Normal operation
-    OPEN = "open"          # Circuit is open, failing fast
+
+    CLOSED = "closed"  # Normal operation
+    OPEN = "open"  # Circuit is open, failing fast
     HALF_OPEN = "half_open"  # Testing if service recovered
 
 
 @dataclass
 class BackoffStrategy:
     """Configuration for exponential backoff"""
+
     initial_delay: float = 1.0
     max_delay: float = 60.0
     multiplier: float = 2.0
@@ -33,6 +36,7 @@ class BackoffStrategy:
 @dataclass
 class CircuitBreakerConfig:
     """Configuration for circuit breaker"""
+
     failure_threshold: int = 5
     success_threshold: int = 3
     timeout: float = 60.0  # seconds to wait before trying half-open
@@ -41,6 +45,7 @@ class CircuitBreakerConfig:
 @dataclass
 class RateLimitConfig:
     """Configuration for rate limiting"""
+
     requests_per_second: float = 10.0
     burst_size: int = 20
     window_size: float = 60.0  # sliding window in seconds
@@ -67,19 +72,20 @@ class ExponentialBackoff:
 
         if self.attempt > 0:  # Don't wait on first attempt
             delay = min(
-                self.strategy.initial_delay * (self.strategy.multiplier ** (self.attempt - 1)),
-                self.strategy.max_delay
+                self.strategy.initial_delay
+                * (self.strategy.multiplier ** (self.attempt - 1)),
+                self.strategy.max_delay,
             )
 
             if self.strategy.jitter:
                 # Add jitter to prevent thundering herd
-                delay *= (0.5 + random.random() * 0.5)
+                delay *= 0.5 + random.random() * 0.5
 
             logger.info(
                 "Exponential backoff delay",
                 attempt=self.attempt,
                 delay=delay,
-                max_retries=self.strategy.max_retries
+                max_retries=self.strategy.max_retries,
             )
 
             await asyncio.sleep(delay)
@@ -92,7 +98,12 @@ class ExponentialBackoff:
         # Add logic here to determine which exceptions should trigger retry
         # For now, consider most exceptions as retryable except for auth errors
         exception_str = str(exception).lower()
-        non_retryable = ['unauthorized', 'forbidden', 'invalid api key', 'authentication']
+        non_retryable = [
+            "unauthorized",
+            "forbidden",
+            "invalid api key",
+            "authentication",
+        ]
 
         for non_retry in non_retryable:
             if non_retry in exception_str:
@@ -126,7 +137,11 @@ class CircuitBreaker:
                     raise Exception("Circuit breaker is OPEN - failing fast")
 
         try:
-            result = await func(*args, **kwargs) if asyncio.iscoroutinefunction(func) else func(*args, **kwargs)
+            result = (
+                await func(*args, **kwargs)
+                if asyncio.iscoroutinefunction(func)
+                else func(*args, **kwargs)
+            )
             await self._on_success()
             return result
 
@@ -155,13 +170,15 @@ class CircuitBreaker:
             if self.state == CircuitState.HALF_OPEN:
                 self.state = CircuitState.OPEN
                 logger.warning("Circuit breaker opened from HALF_OPEN state")
-            elif (self.state == CircuitState.CLOSED and
-                  self.failure_count >= self.config.failure_threshold):
+            elif (
+                self.state == CircuitState.CLOSED
+                and self.failure_count >= self.config.failure_threshold
+            ):
                 self.state = CircuitState.OPEN
                 logger.warning(
                     "Circuit breaker opened due to failure threshold",
                     failures=self.failure_count,
-                    threshold=self.config.failure_threshold
+                    threshold=self.config.failure_threshold,
                 )
 
     def _should_attempt_reset(self) -> bool:
@@ -178,7 +195,9 @@ class CircuitBreaker:
             "state": self.state.value,
             "failure_count": self.failure_count,
             "success_count": self.success_count,
-            "last_failure_time": self.last_failure_time.isoformat() if self.last_failure_time else None
+            "last_failure_time": (
+                self.last_failure_time.isoformat() if self.last_failure_time else None
+            ),
         }
 
 
@@ -209,7 +228,7 @@ class SlidingWindowRateLimiter:
                     "Rate limit acquired",
                     weight=weight,
                     current_load=current_weight + weight,
-                    max_capacity=max_requests
+                    max_capacity=max_requests,
                 )
                 return True
             else:
@@ -218,7 +237,7 @@ class SlidingWindowRateLimiter:
                     weight=weight,
                     current_load=current_weight,
                     would_be=current_weight + weight,
-                    max_capacity=max_requests
+                    max_capacity=max_requests,
                 )
                 return False
 
@@ -228,7 +247,9 @@ class SlidingWindowRateLimiter:
             # Calculate wait time based on oldest request in window
             if self.requests:
                 oldest_request_time = min(req[0] for req in self.requests)
-                wait_time = max(0.1, oldest_request_time + self.config.window_size - time.time())
+                wait_time = max(
+                    0.1, oldest_request_time + self.config.window_size - time.time()
+                )
                 wait_time = min(wait_time, 1.0)  # Cap at 1 second
             else:
                 wait_time = 0.1
@@ -250,7 +271,7 @@ class SlidingWindowRateLimiter:
             "utilization": current_load / max_capacity if max_capacity > 0 else 0,
             "active_requests": len(active_requests),
             "requests_per_second": self.config.requests_per_second,
-            "window_size": self.config.window_size
+            "window_size": self.config.window_size,
         }
 
 
@@ -263,7 +284,7 @@ class AdvancedRateLimiter:
         self,
         rate_config: Optional[RateLimitConfig] = None,
         backoff_strategy: Optional[BackoffStrategy] = None,
-        circuit_config: Optional[CircuitBreakerConfig] = None
+        circuit_config: Optional[CircuitBreakerConfig] = None,
     ):
         self.rate_config = rate_config or RateLimitConfig()
         self.backoff_strategy = backoff_strategy or BackoffStrategy()
@@ -276,7 +297,7 @@ class AdvancedRateLimiter:
             "successful_requests": 0,
             "failed_requests": 0,
             "rate_limited_requests": 0,
-            "circuit_breaker_rejections": 0
+            "circuit_breaker_rejections": 0,
         }
 
     async def execute(
@@ -285,7 +306,7 @@ class AdvancedRateLimiter:
         *args,
         weight: int = 1,
         enable_retries: bool = True,
-        **kwargs
+        **kwargs,
     ):
         """
         Execute function with comprehensive rate limiting and retry logic.
@@ -318,7 +339,7 @@ class AdvancedRateLimiter:
                         "Request failed without retry",
                         error=str(e),
                         enable_retries=enable_retries,
-                        should_retry=backoff.should_retry(e)
+                        should_retry=backoff.should_retry(e),
                     )
                     raise e
 
@@ -326,21 +347,16 @@ class AdvancedRateLimiter:
                     logger.error(
                         "Request failed after maximum retries",
                         max_retries=self.backoff_strategy.max_retries,
-                        error=str(e)
+                        error=str(e),
                     )
                     raise e
 
                 logger.warning(
-                    "Request failed, retrying",
-                    attempt=backoff.attempt,
-                    error=str(e)
+                    "Request failed, retrying", attempt=backoff.attempt, error=str(e)
                 )
 
     async def execute_batch(
-        self,
-        requests: list,
-        max_concurrent: int = 5,
-        preserve_order: bool = True
+        self, requests: list, max_concurrent: int = 5, preserve_order: bool = True
     ) -> list:
         """
         Execute multiple requests with rate limiting and concurrency control.
@@ -348,7 +364,9 @@ class AdvancedRateLimiter:
         if preserve_order:
             results = []
             for request in requests:
-                func, args, kwargs = request if len(request) == 3 else (request[0], request[1], {})
+                func, args, kwargs = (
+                    request if len(request) == 3 else (request[0], request[1], {})
+                )
                 result = await self.execute(func, *args, **kwargs)
                 results.append(result)
             return results
@@ -358,7 +376,9 @@ class AdvancedRateLimiter:
 
             async def execute_one(request):
                 async with semaphore:
-                    func, args, kwargs = request if len(request) == 3 else (request[0], request[1], {})
+                    func, args, kwargs = (
+                        request if len(request) == 3 else (request[0], request[1], {})
+                    )
                     return await self.execute(func, *args, **kwargs)
 
             tasks = [execute_one(request) for request in requests]
@@ -374,20 +394,20 @@ class AdvancedRateLimiter:
                 "rate_config": {
                     "requests_per_second": self.rate_config.requests_per_second,
                     "burst_size": self.rate_config.burst_size,
-                    "window_size": self.rate_config.window_size
+                    "window_size": self.rate_config.window_size,
                 },
                 "backoff_strategy": {
                     "initial_delay": self.backoff_strategy.initial_delay,
                     "max_delay": self.backoff_strategy.max_delay,
                     "multiplier": self.backoff_strategy.multiplier,
-                    "max_retries": self.backoff_strategy.max_retries
+                    "max_retries": self.backoff_strategy.max_retries,
                 },
                 "circuit_config": {
                     "failure_threshold": self.circuit_config.failure_threshold,
                     "success_threshold": self.circuit_config.success_threshold,
-                    "timeout": self.circuit_config.timeout
-                }
-            }
+                    "timeout": self.circuit_config.timeout,
+                },
+            },
         }
 
     def reset_stats(self):
@@ -397,7 +417,7 @@ class AdvancedRateLimiter:
             "successful_requests": 0,
             "failed_requests": 0,
             "rate_limited_requests": 0,
-            "circuit_breaker_rejections": 0
+            "circuit_breaker_rejections": 0,
         }
 
     async def health_check(self) -> Dict[str, Any]:
@@ -408,16 +428,15 @@ class AdvancedRateLimiter:
         total_requests = status["statistics"]["total_requests"]
         success_rate = (
             status["statistics"]["successful_requests"] / total_requests
-            if total_requests > 0 else 1.0
+            if total_requests > 0
+            else 1.0
         )
 
         circuit_health = status["circuit_breaker"]["state"] != "open"
         rate_limit_utilization = status["rate_limiter"]["utilization"]
 
         overall_health = (
-            success_rate > 0.95 and
-            circuit_health and
-            rate_limit_utilization < 0.9
+            success_rate > 0.95 and circuit_health and rate_limit_utilization < 0.9
         )
 
         return {
@@ -425,5 +444,5 @@ class AdvancedRateLimiter:
             "success_rate": success_rate,
             "circuit_breaker_healthy": circuit_health,
             "rate_limit_utilization": rate_limit_utilization,
-            "details": status
+            "details": status,
         }

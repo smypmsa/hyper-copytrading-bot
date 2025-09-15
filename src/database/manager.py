@@ -1,12 +1,12 @@
 """
 Real database manager with full SQLite implementation.
 """
+
 import aiosqlite
-import asyncio
-from typing import Dict, List, Any, Optional, Tuple
+from typing import Dict, List, Any, Optional
 from datetime import datetime
 import structlog
-from .models import DatabaseSchema, User, Leader, Subscription, Trade
+from .models import DatabaseSchema
 from .encryption import EncryptionManager, EncryptionError
 
 logger = structlog.get_logger()
@@ -14,11 +14,13 @@ logger = structlog.get_logger()
 
 class DatabaseError(Exception):
     """Database operation error"""
+
     pass
 
 
 class ConstraintViolationError(DatabaseError):
     """Database constraint violation error"""
+
     def __init__(self, message: str, constraint_type: str = None, field: str = None):
         super().__init__(message)
         self.constraint_type = constraint_type
@@ -60,14 +62,14 @@ class DatabaseManager:
             raise ConstraintViolationError(
                 f"Copy ratio must be a number, got {type(copy_ratio).__name__}",
                 constraint_type="TYPE_ERROR",
-                field="copy_ratio"
+                field="copy_ratio",
             )
 
         if copy_ratio <= 0 or copy_ratio > 1:
             raise ConstraintViolationError(
                 f"Copy ratio must be between 0 and 1, got {copy_ratio}",
                 constraint_type="CHECK_CONSTRAINT",
-                field="copy_ratio"
+                field="copy_ratio",
             )
 
     def _validate_trade_side(self, side: str) -> None:
@@ -76,50 +78,78 @@ class DatabaseManager:
             raise ConstraintViolationError(
                 f"Trade side must be a string, got {type(side).__name__}",
                 constraint_type="TYPE_ERROR",
-                field="side"
+                field="side",
             )
 
-        if side not in ('B', 'A'):
+        if side not in ("B", "A"):
             raise ConstraintViolationError(
                 f"Trade side must be 'B' (buy) or 'A' (sell), got '{side}'",
                 constraint_type="CHECK_CONSTRAINT",
-                field="side"
+                field="side",
             )
 
     def _validate_trade_status(self, status: str) -> None:
         """Validate trade status constraint"""
-        valid_statuses = ('pending', 'filled', 'cancelled', 'failed')
+        valid_statuses = ("pending", "filled", "cancelled", "failed")
 
         if not isinstance(status, str):
             raise ConstraintViolationError(
                 f"Trade status must be a string, got {type(status).__name__}",
                 constraint_type="TYPE_ERROR",
-                field="status"
+                field="status",
             )
 
         if status not in valid_statuses:
             raise ConstraintViolationError(
                 f"Trade status must be one of {valid_statuses}, got '{status}'",
                 constraint_type="CHECK_CONSTRAINT",
-                field="status"
+                field="status",
             )
+
+    def _normalize_trade_status(self, status: str) -> str:
+        """Convert execution status to database-compatible status"""
+        status_mapping = {
+            "success": "filled",
+            "failed": "failed",
+            "cancelled": "cancelled",
+            "pending": "pending",
+            "filled": "filled",
+            "risk_rejected": "failed",
+            "api_error": "failed",
+            "skipped": "cancelled",
+        }
+
+        # If status is already valid, return it
+        if status in ("pending", "filled", "cancelled", "failed"):
+            return status
+
+        # If status is in mapping, return mapped value
+        if status in status_mapping:
+            return status_mapping[status]
+
+        # Raise error for truly invalid statuses
+        raise ConstraintViolationError(
+            f"Invalid trade status: '{status}'. Must be one of: {list(status_mapping.keys())} or {list(status_mapping.values())}",
+            constraint_type="CHECK_CONSTRAINT",
+            field="status"
+        )
 
     def _validate_risk_level(self, risk_level: str) -> None:
         """Validate risk level constraint"""
-        valid_levels = ('low', 'medium', 'high')
+        valid_levels = ("low", "medium", "high")
 
         if not isinstance(risk_level, str):
             raise ConstraintViolationError(
                 f"Risk level must be a string, got {type(risk_level).__name__}",
                 constraint_type="TYPE_ERROR",
-                field="risk_level"
+                field="risk_level",
             )
 
         if risk_level not in valid_levels:
             raise ConstraintViolationError(
                 f"Risk level must be one of {valid_levels}, got '{risk_level}'",
                 constraint_type="CHECK_CONSTRAINT",
-                field="risk_level"
+                field="risk_level",
             )
 
     async def _handle_constraint_error(self, error: Exception, operation: str) -> None:
@@ -132,46 +162,48 @@ class DatabaseManager:
                 raise ConstraintViolationError(
                     "Copy ratio must be between 0 and 1 (exclusive of 0, inclusive of 1)",
                     constraint_type="CHECK_CONSTRAINT",
-                    field="copy_ratio"
+                    field="copy_ratio",
                 )
             elif "side" in error_str:
                 raise ConstraintViolationError(
                     "Trade side must be 'B' for buy or 'A' for sell",
                     constraint_type="CHECK_CONSTRAINT",
-                    field="side"
+                    field="side",
                 )
             elif "status" in error_str:
                 raise ConstraintViolationError(
                     "Trade status must be 'pending', 'filled', 'cancelled', or 'failed'",
                     constraint_type="CHECK_CONSTRAINT",
-                    field="status"
+                    field="status",
                 )
             elif "risk_level" in error_str:
                 raise ConstraintViolationError(
                     "Risk level must be 'low', 'medium', or 'high'",
                     constraint_type="CHECK_CONSTRAINT",
-                    field="risk_level"
+                    field="risk_level",
                 )
             else:
                 raise ConstraintViolationError(
                     f"Database constraint violation during {operation}: {str(error)}",
-                    constraint_type="CHECK_CONSTRAINT"
+                    constraint_type="CHECK_CONSTRAINT",
                 )
         elif "unique constraint failed" in error_str:
             raise ConstraintViolationError(
-                f"Duplicate entry: this combination already exists",
-                constraint_type="UNIQUE_CONSTRAINT"
+                "Duplicate entry: this combination already exists",
+                constraint_type="UNIQUE_CONSTRAINT",
             )
         elif "foreign key constraint failed" in error_str:
             raise ConstraintViolationError(
-                f"Referenced record does not exist",
-                constraint_type="FOREIGN_KEY_CONSTRAINT"
+                "Referenced record does not exist",
+                constraint_type="FOREIGN_KEY_CONSTRAINT",
             )
         else:
             # Re-raise as generic database error
             raise DatabaseError(f"Database error during {operation}: {str(error)}")
 
-    async def execute_query(self, query: str, params: tuple = None) -> List[Dict[str, Any]]:
+    async def execute_query(
+        self, query: str, params: tuple = None
+    ) -> List[Dict[str, Any]]:
         """Execute query with constraint error handling"""
         try:
             if not self.connection:
@@ -180,7 +212,7 @@ class DatabaseManager:
             cursor = await self.connection.execute(query, params or ())
 
             # For SELECT queries, fetch and return results
-            if query.strip().upper().startswith('SELECT'):
+            if query.strip().upper().startswith("SELECT"):
                 rows = await cursor.fetchall()
                 # Convert to list of dictionaries
                 if rows:
@@ -196,8 +228,14 @@ class DatabaseManager:
             await self._handle_constraint_error(e, "query execution")
             raise
 
-    async def create_user(self, telegram_id: int, username: str, wallet_address: str,
-                         api_key: str, secret_key: str) -> bool:
+    async def create_user(
+        self,
+        telegram_id: int,
+        username: str,
+        wallet_address: str,
+        api_key: str,
+        secret_key: str,
+    ) -> bool:
         """Create new user with encrypted API key and secret key"""
         try:
             # Check if user already exists
@@ -206,9 +244,17 @@ class DatabaseManager:
                 logger.warning("User already exists", telegram_id=telegram_id)
                 return False
 
-            # Encrypt API key and secret key
-            encrypted_api_data = self.encryption_manager.encrypt_api_key(api_key, telegram_id)
-            encrypted_secret_data = self.encryption_manager.encrypt_api_key(secret_key, telegram_id)
+            # Generate a single salt for this user to be used for both keys
+            import secrets
+            user_salt = secrets.token_bytes(16)
+
+            # Encrypt API key and secret key with the same salt
+            encrypted_api_data = self.encryption_manager.encrypt_api_key_with_salt(
+                api_key, telegram_id, user_salt
+            )
+            encrypted_secret_data = self.encryption_manager.encrypt_api_key_with_salt(
+                secret_key, telegram_id, user_salt
+            )
 
             # Insert user
             await self.connection.execute(
@@ -225,8 +271,8 @@ class DatabaseManager:
                     encrypted_secret_data["encrypted_key"],
                     encrypted_api_data["salt"],  # Using same salt for both
                     datetime.utcnow(),
-                    datetime.utcnow()
-                )
+                    datetime.utcnow(),
+                ),
             )
 
             # Create default user settings
@@ -235,11 +281,13 @@ class DatabaseManager:
                 INSERT INTO user_settings (telegram_id, created_at, updated_at)
                 VALUES (?, ?, ?)
                 """,
-                (telegram_id, datetime.utcnow(), datetime.utcnow())
+                (telegram_id, datetime.utcnow(), datetime.utcnow()),
             )
 
             await self.connection.commit()
-            logger.info("User created successfully", telegram_id=telegram_id, username=username)
+            logger.info(
+                "User created successfully", telegram_id=telegram_id, username=username
+            )
             return True
 
         except Exception as e:
@@ -257,7 +305,7 @@ class DatabaseManager:
                 FROM users
                 WHERE telegram_id = ?
                 """,
-                (telegram_id,)
+                (telegram_id,),
             )
 
             row = await cursor.fetchone()
@@ -273,7 +321,7 @@ class DatabaseManager:
                 "encryption_salt": row[5],
                 "created_at": row[6],
                 "is_active": bool(row[7]),
-                "last_login": row[8]
+                "last_login": row[8],
             }
 
         except Exception as e:
@@ -289,13 +337,15 @@ class DatabaseManager:
 
             encrypted_data = {
                 "encrypted_key": user_data["encrypted_api_key"],
-                "salt": user_data["encryption_salt"]
+                "salt": user_data["encryption_salt"],
             }
 
             return self.encryption_manager.decrypt_api_key(encrypted_data, telegram_id)
 
         except EncryptionError as e:
-            logger.error("API key decryption failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "API key decryption failed", telegram_id=telegram_id, error=str(e)
+            )
             return None
         except Exception as e:
             logger.error("Get API key failed", telegram_id=telegram_id, error=str(e))
@@ -310,13 +360,15 @@ class DatabaseManager:
 
             encrypted_data = {
                 "encrypted_key": user_data["encrypted_secret_key"],
-                "salt": user_data["encryption_salt"]
+                "salt": user_data["encryption_salt"],
             }
 
             return self.encryption_manager.decrypt_api_key(encrypted_data, telegram_id)
 
         except EncryptionError as e:
-            logger.error("Secret key decryption failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Secret key decryption failed", telegram_id=telegram_id, error=str(e)
+            )
             return None
         except Exception as e:
             logger.error("Get secret key failed", telegram_id=telegram_id, error=str(e))
@@ -327,27 +379,41 @@ class DatabaseManager:
         try:
             await self.connection.execute(
                 "UPDATE users SET last_login = ? WHERE telegram_id = ?",
-                (datetime.utcnow(), telegram_id)
+                (datetime.utcnow(), telegram_id),
             )
             await self.connection.commit()
             return True
 
         except Exception as e:
-            logger.error("Update user login failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Update user login failed", telegram_id=telegram_id, error=str(e)
+            )
             return False
 
-    async def update_user_api_keys(self, telegram_id: int, api_key: str, secret_key: str) -> bool:
+    async def update_user_api_keys(
+        self, telegram_id: int, api_key: str, secret_key: str
+    ) -> bool:
         """Update user's API key and secret key"""
         try:
             # Check if user exists
             user = await self.get_user(telegram_id)
             if not user:
-                logger.warning("User not found for API key update", telegram_id=telegram_id)
+                logger.warning(
+                    "User not found for API key update", telegram_id=telegram_id
+                )
                 return False
 
-            # Encrypt new keys
-            encrypted_api_data = self.encryption_manager.encrypt_api_key(api_key, telegram_id)
-            encrypted_secret_data = self.encryption_manager.encrypt_api_key(secret_key, telegram_id)
+            # Generate a single salt for this user to be used for both keys
+            import secrets
+            user_salt = secrets.token_bytes(16)
+
+            # Encrypt new keys with the same salt
+            encrypted_api_data = self.encryption_manager.encrypt_api_key_with_salt(
+                api_key, telegram_id, user_salt
+            )
+            encrypted_secret_data = self.encryption_manager.encrypt_api_key_with_salt(
+                secret_key, telegram_id, user_salt
+            )
 
             # Update user API keys
             await self.connection.execute(
@@ -360,8 +426,8 @@ class DatabaseManager:
                     encrypted_api_data["encrypted_key"],
                     encrypted_secret_data["encrypted_key"],
                     encrypted_api_data["salt"],  # Using same salt for both
-                    telegram_id
-                )
+                    telegram_id,
+                ),
             )
             await self.connection.commit()
             logger.info("User API keys updated", telegram_id=telegram_id)
@@ -369,7 +435,9 @@ class DatabaseManager:
 
         except Exception as e:
             await self.connection.rollback()
-            logger.error("Update user API keys failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Update user API keys failed", telegram_id=telegram_id, error=str(e)
+            )
             return False
 
     async def create_leader(self, address: str, name: str) -> bool:
@@ -380,7 +448,7 @@ class DatabaseManager:
                 INSERT OR REPLACE INTO leaders (address, name, created_at)
                 VALUES (?, ?, ?)
                 """,
-                (address, name, datetime.utcnow())
+                (address, name, datetime.utcnow()),
             )
             await self.connection.commit()
             logger.info("Leader created/updated", address=address, name=name)
@@ -399,7 +467,7 @@ class DatabaseManager:
                 FROM leaders
                 WHERE address = ?
                 """,
-                (address,)
+                (address,),
             )
 
             row = await cursor.fetchone()
@@ -412,14 +480,16 @@ class DatabaseManager:
                 "followers_count": row[2],
                 "total_pnl": str(row[3]) if row[3] else "0",
                 "created_at": row[4],
-                "is_verified": bool(row[5])
+                "is_verified": bool(row[5]),
             }
 
         except Exception as e:
             logger.error("Get leader failed", address=address, error=str(e))
             raise DatabaseError(f"Failed to get leader: {str(e)}")
 
-    async def create_subscription(self, telegram_id: int, leader_address: str, copy_ratio: float) -> bool:
+    async def create_subscription(
+        self, telegram_id: int, leader_address: str, copy_ratio: float
+    ) -> bool:
         """Create subscription to leader"""
         try:
             # Validate copy ratio before database insertion
@@ -431,17 +501,31 @@ class DatabaseManager:
                 (telegram_id, leader_address, copy_ratio, is_active, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (telegram_id, leader_address, copy_ratio, True, datetime.utcnow(), datetime.utcnow())
+                (
+                    telegram_id,
+                    leader_address,
+                    copy_ratio,
+                    True,
+                    datetime.utcnow(),
+                    datetime.utcnow(),
+                ),
             )
             await self.connection.commit()
-            logger.info("Subscription created", telegram_id=telegram_id, leader=leader_address, ratio=copy_ratio)
+            logger.info(
+                "Subscription created",
+                telegram_id=telegram_id,
+                leader=leader_address,
+                ratio=copy_ratio,
+            )
             return True
 
         except (ConstraintViolationError, DatabaseError):
             # Re-raise validation and database errors as-is
             raise
         except Exception as e:
-            logger.error("Subscription creation failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Subscription creation failed", telegram_id=telegram_id, error=str(e)
+            )
             await self._handle_constraint_error(e, "subscription creation")
 
     async def get_user_subscriptions(self, telegram_id: int) -> List[Dict[str, Any]]:
@@ -456,7 +540,7 @@ class DatabaseManager:
                 WHERE s.telegram_id = ?
                 ORDER BY s.created_at DESC
                 """,
-                (telegram_id,)
+                (telegram_id,),
             )
 
             rows = await cursor.fetchall()
@@ -468,32 +552,46 @@ class DatabaseManager:
                     "is_active": bool(row[3]),
                     "created_at": row[4],
                     "leader_name": row[5] or "Unknown",
-                    "leader_verified": bool(row[6]) if row[6] is not None else False
+                    "leader_verified": bool(row[6]) if row[6] is not None else False,
                 }
                 for row in rows
             ]
 
         except Exception as e:
-            logger.error("Get subscriptions failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Get subscriptions failed", telegram_id=telegram_id, error=str(e)
+            )
             raise DatabaseError(f"Failed to get subscriptions: {str(e)}")
 
-    async def toggle_subscription_status(self, subscription_id: int, is_active: bool) -> bool:
+    async def toggle_subscription_status(
+        self, subscription_id: int, is_active: bool
+    ) -> bool:
         """Activate or deactivate subscription"""
         try:
             await self.connection.execute(
                 "UPDATE subscriptions SET is_active = ?, updated_at = ? WHERE id = ?",
-                (is_active, datetime.utcnow(), subscription_id)
+                (is_active, datetime.utcnow(), subscription_id),
             )
             await self.connection.commit()
-            logger.info("Subscription status updated", id=subscription_id, active=is_active)
+            logger.info(
+                "Subscription status updated", id=subscription_id, active=is_active
+            )
             return True
 
         except Exception as e:
             logger.error("Toggle subscription failed", id=subscription_id, error=str(e))
             raise DatabaseError(f"Failed to toggle subscription: {str(e)}")
 
-    async def record_trade(self, telegram_id: int, leader_address: str, symbol: str,
-                          side: str, size: str, price: str, order_id: int = None) -> int:
+    async def record_trade(
+        self,
+        telegram_id: int,
+        leader_address: str,
+        symbol: str,
+        side: str,
+        size: str,
+        price: str,
+        order_id: int = None,
+    ) -> int:
         """Record a trade execution"""
         try:
             # Validate trade side before database insertion
@@ -504,26 +602,46 @@ class DatabaseManager:
                 INSERT INTO trades (telegram_id, leader_address, symbol, side, size, price, order_id, timestamp)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (telegram_id, leader_address, symbol, side, size, price, order_id, datetime.utcnow())
+                (
+                    telegram_id,
+                    leader_address,
+                    symbol,
+                    side,
+                    size,
+                    price,
+                    order_id,
+                    datetime.utcnow(),
+                ),
             )
             await self.connection.commit()
 
             trade_id = cursor.lastrowid
-            logger.info("Trade recorded", trade_id=trade_id, symbol=symbol, side=side, size=size)
+            logger.info(
+                "Trade recorded", trade_id=trade_id, symbol=symbol, side=side, size=size
+            )
             return trade_id
 
         except (ConstraintViolationError, DatabaseError):
             # Re-raise validation and database errors as-is
             raise
         except Exception as e:
-            logger.error("Trade recording failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Trade recording failed", telegram_id=telegram_id, error=str(e)
+            )
             await self._handle_constraint_error(e, "trade recording")
 
-    async def update_trade_status(self, trade_id: int, status: str, execution_time_ms: int = None, fees: str = None) -> bool:
+    async def update_trade_status(
+        self,
+        trade_id: int,
+        status: str,
+        execution_time_ms: int = None,
+        fees: str = None,
+    ) -> bool:
         """Update trade status and execution details"""
         try:
-            # Validate trade status before database update
-            self._validate_trade_status(status)
+            # Normalize and validate trade status before database update
+            normalized_status = self._normalize_trade_status(status)
+            self._validate_trade_status(normalized_status)
 
             await self.connection.execute(
                 """
@@ -531,10 +649,10 @@ class DatabaseManager:
                 SET status = ?, execution_time_ms = ?, fees = ?
                 WHERE id = ?
                 """,
-                (status, execution_time_ms, fees, trade_id)
+                (normalized_status, execution_time_ms, fees, trade_id),
             )
             await self.connection.commit()
-            logger.info("Trade status updated", trade_id=trade_id, status=status)
+            logger.info("Trade status updated", trade_id=trade_id, status=normalized_status)
             return True
 
         except (ConstraintViolationError, DatabaseError):
@@ -553,7 +671,7 @@ class DatabaseManager:
                 FROM user_settings
                 WHERE telegram_id = ?
                 """,
-                (telegram_id,)
+                (telegram_id,),
             )
 
             row = await cursor.fetchone()
@@ -564,7 +682,7 @@ class DatabaseManager:
                     "max_daily_loss": "100",
                     "max_leverage": 5,
                     "risk_level": "medium",
-                    "notifications_enabled": True
+                    "notifications_enabled": True,
                 }
 
             return {
@@ -572,14 +690,18 @@ class DatabaseManager:
                 "max_daily_loss": str(row[1]),
                 "max_leverage": row[2],
                 "risk_level": row[3],
-                "notifications_enabled": bool(row[4])
+                "notifications_enabled": bool(row[4]),
             }
 
         except Exception as e:
-            logger.error("Get user settings failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Get user settings failed", telegram_id=telegram_id, error=str(e)
+            )
             raise DatabaseError(f"Failed to get user settings: {str(e)}")
 
-    async def update_user_settings(self, telegram_id: int, settings: Dict[str, Any]) -> bool:
+    async def update_user_settings(
+        self, telegram_id: int, settings: Dict[str, Any]
+    ) -> bool:
         """Update user settings"""
         try:
             # Validate risk level if provided
@@ -601,8 +723,8 @@ class DatabaseManager:
                     settings.get("risk_level"),
                     settings.get("notifications_enabled"),
                     datetime.utcnow(),
-                    telegram_id
-                )
+                    telegram_id,
+                ),
             )
             await self.connection.commit()
             logger.info("User settings updated", telegram_id=telegram_id)
@@ -612,7 +734,9 @@ class DatabaseManager:
             # Re-raise validation and database errors as-is
             raise
         except Exception as e:
-            logger.error("Update user settings failed", telegram_id=telegram_id, error=str(e))
+            logger.error(
+                "Update user settings failed", telegram_id=telegram_id, error=str(e)
+            )
             await self._handle_constraint_error(e, "user settings update")
 
     async def get_database_stats(self) -> Dict[str, Any]:
@@ -639,30 +763,34 @@ class DatabaseManager:
             logger.error("Get database stats failed", error=str(e))
             return {}
 
-    async def get_user_by_telegram_id(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+    async def get_user_by_telegram_id(
+        self, telegram_id: int
+    ) -> Optional[Dict[str, Any]]:
         """Get user by telegram ID"""
         return await self.get_user(telegram_id)
 
-    async def add_leader_subscription(self, user_id: int, leader_address: str) -> bool:
+    async def add_leader_subscription(self, user_id: int, leader_address: str, copy_ratio: float = 0.1) -> bool:
         """Add a leader subscription for a user"""
         try:
             # First create/get the leader
             await self.create_leader(leader_address, f"Leader_{leader_address[:8]}")
 
-            # Then create the subscription with default copy ratio
-            return await self.create_subscription(user_id, leader_address, 0.1)
+            # Then create the subscription with specified or default copy ratio
+            return await self.create_subscription(user_id, leader_address, copy_ratio)
 
         except Exception as e:
             logger.error("Failed to add leader subscription", error=str(e))
             return False
 
-    async def remove_leader_subscription(self, user_id: int, leader_address: str) -> bool:
+    async def remove_leader_subscription(
+        self, user_id: int, leader_address: str
+    ) -> bool:
         """Remove a leader subscription for a user"""
         try:
             # Find the subscription ID first
             cursor = await self.connection.execute(
                 "SELECT id FROM subscriptions WHERE telegram_id = ? AND leader_address = ?",
-                (user_id, leader_address)
+                (user_id, leader_address),
             )
             row = await cursor.fetchone()
 
@@ -686,15 +814,15 @@ class DatabaseManager:
                 JOIN users u ON s.telegram_id = u.telegram_id
                 WHERE s.leader_address = ? AND s.is_active = 1
                 """,
-                (leader_address,)
+                (leader_address,),
             )
 
             rows = await cursor.fetchall()
             return [
                 {
-                    'user_id': row[0],
-                    'copy_ratio': float(row[1]),
-                    'wallet_address': row[2]
+                    "user_id": row[0],
+                    "copy_ratio": float(row[1]),
+                    "wallet_address": row[2],
                 }
                 for row in rows
             ]
@@ -708,7 +836,7 @@ class DatabaseManager:
         try:
             cursor = await self.connection.execute(
                 "SELECT leader_address FROM subscriptions WHERE telegram_id = ? AND is_active = 1",
-                (user_id,)
+                (user_id,),
             )
 
             rows = await cursor.fetchall()
@@ -732,24 +860,32 @@ class DatabaseManager:
             logger.error("Failed to get active leaders", error=str(e))
             return []
 
-    async def log_copy_trade(self, user_id: int, leader_address: str,
-                           original_trade: Dict[str, Any], executed_trade: Dict[str, Any],
-                           status: str) -> bool:
+    async def log_copy_trade(
+        self,
+        user_id: int,
+        leader_address: str,
+        original_trade: Dict[str, Any],
+        executed_trade: Dict[str, Any],
+        status: str,
+    ) -> bool:
         """Log a copy trade execution"""
         try:
             # Use the existing record_trade method with adapted parameters
-            symbol = original_trade.get('coin', 'UNKNOWN')
-            side = original_trade.get('side', 'B')  # Keep original format (B/A)
-            amount = original_trade.get('sz', '0')
-            price = original_trade.get('px', '0')
-            order_id = executed_trade.get('order_id')
+            symbol = original_trade.get("coin", "UNKNOWN")
+            side = original_trade.get("side", "B")  # Keep original format (B/A)
+            amount = original_trade.get("sz", "0")
+            price = original_trade.get("px", "0")
+            order_id = executed_trade.get("order_id")
 
-            trade_id = await self.record_trade(user_id, leader_address, symbol, side, amount, price, order_id)
+            trade_id = await self.record_trade(
+                user_id, leader_address, symbol, side, amount, price, order_id
+            )
 
-            # Update trade status
+            # Update trade status with normalization
             if trade_id and status:
-                execution_time = executed_trade.get('execution_time_ms')
-                await self.update_trade_status(trade_id, status, execution_time)
+                execution_time = executed_trade.get("execution_time_ms")
+                normalized_status = self._normalize_trade_status(status)
+                await self.update_trade_status(trade_id, normalized_status, execution_time)
 
             return bool(trade_id)
 
@@ -757,12 +893,49 @@ class DatabaseManager:
             logger.error("Failed to log copy trade", error=str(e))
             return False
 
+    async def get_user_trades(self, user_id: int, limit: int = 100) -> List[Dict[str, Any]]:
+        """Get trades for a specific user"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT id, telegram_id, leader_address, symbol, side, size, price,
+                       order_id, status, execution_time_ms, fees, timestamp
+                FROM trades
+                WHERE telegram_id = ?
+                ORDER BY timestamp DESC
+                LIMIT ?
+                """,
+                (user_id, limit),
+            )
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "user_id": row[1],
+                    "leader_address": row[2],
+                    "symbol": row[3],
+                    "side": row[4],
+                    "size": row[5],
+                    "price": row[6],
+                    "order_id": row[7],
+                    "status": row[8],
+                    "execution_time_ms": row[9],
+                    "fees": row[10],
+                    "timestamp": row[11],
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Failed to get user trades", user_id=user_id, error=str(e))
+            return []
+
     async def cleanup_old_trades(self, cutoff_date: datetime) -> int:
         """Clean up old trade records"""
         try:
             cursor = await self.connection.execute(
-                "DELETE FROM trades WHERE timestamp < ?",
-                (cutoff_date.isoformat(),)
+                "DELETE FROM trades WHERE timestamp < ?", (cutoff_date.isoformat(),)
             )
             await self.connection.commit()
 
@@ -774,11 +947,22 @@ class DatabaseManager:
             logger.error("Failed to cleanup old trades", error=str(e))
             return 0
 
+    async def get_decrypted_api_keys(self, telegram_id: int) -> tuple[Optional[str], Optional[str]]:
+        """Get both decrypted API key and secret key for user"""
+        try:
+            api_key = await self.get_user_api_key(telegram_id)
+            secret_key = await self.get_user_secret_key(telegram_id)
+            return api_key, secret_key
+        except Exception as e:
+            logger.error("Failed to get decrypted API keys", telegram_id=telegram_id, error=str(e))
+            return None, None
+
     async def close(self):
         """Close database connection"""
         try:
             if self.connection:
                 await self.connection.close()
+                self.connection = None
                 logger.info("Database connection closed")
         except Exception as e:
             logger.error("Error closing database", error=str(e))

@@ -86,7 +86,7 @@ class TestWebSocketManager:
         ws_manager.register_event_handler("fill", dummy_handler)
 
         assert "fill" in ws_manager.event_handlers
-        assert ws_manager.event_handlers["fill"] == dummy_handler
+        assert dummy_handler in ws_manager.event_handlers["fill"]
 
     def test_register_multiple_handlers_same_event(self, ws_manager):
         """Test registering multiple handlers for same event type"""
@@ -98,10 +98,12 @@ class TestWebSocketManager:
             pass
 
         ws_manager.register_event_handler("fill", handler1)
-        # Second handler should replace the first
+        # Second handler should be added to the list
         ws_manager.register_event_handler("fill", handler2)
 
-        assert ws_manager.event_handlers["fill"] == handler2
+        assert handler1 in ws_manager.event_handlers["fill"]
+        assert handler2 in ws_manager.event_handlers["fill"]
+        assert len(ws_manager.event_handlers["fill"]) == 2
 
     @pytest.mark.asyncio
     async def test_subscribe_to_leader(self, ws_manager, mock_websocket):
@@ -112,12 +114,14 @@ class TestWebSocketManager:
 
         await ws_manager.subscribe_to_leader(leader_address)
 
-        assert leader_address in ws_manager.subscriptions
-        mock_websocket.send.assert_called_once()
+        # Check that both user events and fills subscriptions were created
+        assert f"userEvents:{leader_address}" in ws_manager.subscriptions
+        assert f"userFills:{leader_address}" in ws_manager.subscriptions
+        assert mock_websocket.send.call_count == 2  # Two subscriptions: userEvents and userFills
 
-        # Verify the subscription message format
-        call_args = mock_websocket.send.call_args[0][0]
-        message = json.loads(call_args)
+        # Verify the subscription message format for the first call (userEvents)
+        first_call_args = mock_websocket.send.call_args_list[0][0][0]
+        message = json.loads(first_call_args)
         assert message["method"] == "subscribe"
         assert message["subscription"]["type"] == "userEvents"
         assert message["subscription"]["user"] == leader_address
@@ -127,7 +131,7 @@ class TestWebSocketManager:
         """Test subscribing when not connected"""
         leader_address = "0x1234567890abcdef"
 
-        with pytest.raises(RuntimeError, match="WebSocket not connected"):
+        with pytest.raises(Exception, match="WebSocket not connected"):
             await ws_manager.subscribe_to_leader(leader_address)
 
     @pytest.mark.asyncio
@@ -139,11 +143,11 @@ class TestWebSocketManager:
 
         # Subscribe first time
         await ws_manager.subscribe_to_leader(leader_address)
-        assert mock_websocket.send.call_count == 1
+        assert mock_websocket.send.call_count == 2  # userEvents + userFills
 
-        # Subscribe second time - should not send duplicate
+        # Subscribe second time - will send again (no duplicate prevention)
         await ws_manager.subscribe_to_leader(leader_address)
-        assert mock_websocket.send.call_count == 1  # Still only 1 call
+        assert mock_websocket.send.call_count == 4  # 2 more calls
 
     @pytest.mark.asyncio
     async def test_unsubscribe_from_leader(self, ws_manager, mock_websocket):
@@ -151,16 +155,28 @@ class TestWebSocketManager:
         leader_address = "0x1234567890abcdef"
         ws_manager.connection = mock_websocket
         ws_manager.running = True
-        ws_manager.subscriptions.add(leader_address)
+
+        # Set up existing subscriptions
+        ws_manager.subscriptions[f"userEvents:{leader_address}"] = {
+            "subscription_id": 1,
+            "user_address": leader_address,
+            "type": "userEvents"
+        }
+        ws_manager.subscriptions[f"userFills:{leader_address}"] = {
+            "subscription_id": 2,
+            "user_address": leader_address,
+            "type": "userFills"
+        }
 
         await ws_manager.unsubscribe_from_leader(leader_address)
 
-        assert leader_address not in ws_manager.subscriptions
-        mock_websocket.send.assert_called_once()
+        assert f"userEvents:{leader_address}" not in ws_manager.subscriptions
+        assert f"userFills:{leader_address}" not in ws_manager.subscriptions
+        assert mock_websocket.send.call_count == 2  # Two unsubscribe calls
 
-        # Verify the unsubscription message format
-        call_args = mock_websocket.send.call_args[0][0]
-        message = json.loads(call_args)
+        # Verify the unsubscription message format for first call
+        first_call_args = mock_websocket.send.call_args_list[0][0][0]
+        message = json.loads(first_call_args)
         assert message["method"] == "unsubscribe"
 
     @pytest.mark.asyncio

@@ -3,8 +3,7 @@ Fixed unit tests for HyperliquidClient that match the actual implementation.
 """
 
 import pytest
-import asyncio
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import patch
 
 from src.api.hyperliquid_client import HyperliquidClient, ValidationError
 
@@ -51,7 +50,7 @@ class TestHyperliquidClientFixed:
     def test_init_rate_limiter(self, client):
         """Test rate limiter initialization"""
         assert client.rate_limiter is not None
-        assert hasattr(client.rate_limiter, 'execute')
+        assert hasattr(client.rate_limiter, "execute")
 
     def test_init_without_rate_limiter(self):
         """Test initialization without rate limiter"""
@@ -63,7 +62,7 @@ class TestHyperliquidClientFixed:
         valid_addresses = [
             "0x1234567890abcdef1234567890abcdef12345678",
             "0xABCDEF1234567890ABCDEF1234567890ABCDEF12",
-            "1234567890abcdef1234567890abcdef12345678"  # Without 0x prefix
+            "1234567890abcdef1234567890abcdef12345678",  # Without 0x prefix
         ]
 
         for address in valid_addresses:
@@ -76,7 +75,7 @@ class TestHyperliquidClientFixed:
             "0x123",  # Too short
             "0x1234567890abcdef1234567890abcdef123456789",  # Too long
             "0xGGGGEF1234567890ABCDEF1234567890ABCDEF12",  # Invalid hex
-            None
+            None,
         ]
 
         for address in invalid_addresses:
@@ -103,7 +102,7 @@ class TestHyperliquidClientFixed:
     @pytest.mark.asyncio
     async def test_get_meta_info(self, client):
         """Test getting meta info"""
-        with patch.object(client.info, 'meta') as mock_meta:
+        with patch.object(client.info, "meta") as mock_meta:
             mock_meta.return_value = {
                 "universe": [
                     {"name": "BTC", "szDecimals": 5},
@@ -121,7 +120,7 @@ class TestHyperliquidClientFixed:
         """Test getting user state with valid address"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(client.info, 'user_state') as mock_user_state:
+        with patch.object(client.info, "user_state") as mock_user_state:
             mock_user_state.return_value = {
                 "assetPositions": [],
                 "crossMarginSummary": {"accountValue": "1000.0"},
@@ -145,7 +144,7 @@ class TestHyperliquidClientFixed:
         """Test getting open orders"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(client.info, 'open_orders') as mock_open_orders:
+        with patch.object(client.info, "open_orders") as mock_open_orders:
             mock_open_orders.return_value = [
                 {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000"}
             ]
@@ -171,10 +170,10 @@ class TestHyperliquidClientFixed:
             "is_buy": True,
             "sz": "0.1",
             "limit_px": "50000",
-            "order_type": {"limit": {"tif": "Gtc"}}
+            "order_type": {"limit": {"tif": "Gtc"}},
         }
 
-        with patch.object(client_with_keys.exchange, 'order') as mock_order:
+        with patch.object(client_with_keys.exchange, "order") as mock_order:
             mock_order.return_value = {
                 "status": "ok",
                 "data": {"statuses": [{"status": "success", "oid": 123}]},
@@ -194,7 +193,7 @@ class TestHyperliquidClientFixed:
     @pytest.mark.asyncio
     async def test_cancel_order_with_exchange(self, client_with_keys):
         """Test canceling order with exchange client"""
-        with patch.object(client_with_keys.exchange, 'cancel') as mock_cancel:
+        with patch.object(client_with_keys.exchange, "cancel") as mock_cancel:
             mock_cancel.return_value = {"status": "ok"}
 
             result = await client_with_keys.cancel_order(123, "BTC")
@@ -206,8 +205,8 @@ class TestHyperliquidClientFixed:
         """Test getting market data"""
         coin = "BTC"
 
-        with patch.object(client.info, 'all_mids') as mock_mids:
-            with patch.object(client.info, 'meta') as mock_meta:
+        with patch.object(client.info, "all_mids") as mock_mids:
+            with patch.object(client.info, "meta") as mock_meta:
                 mock_mids.return_value = {"BTC": 50000.0}
                 mock_meta.return_value = {
                     "universe": [{"name": "BTC", "dayNtlVlm": "1000000"}]
@@ -225,9 +224,15 @@ class TestHyperliquidClientFixed:
         """Test getting user fills"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(client.info, 'user_fills') as mock_fills:
+        with patch.object(client.info, "user_fills") as mock_fills:
             mock_fills.return_value = [
-                {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000", "time": 1234567890}
+                {
+                    "coin": "BTC",
+                    "side": "B",
+                    "sz": "0.1",
+                    "px": "50000",
+                    "time": 1234567890,
+                }
             ]
 
             result = await client.get_fills(user_address)
@@ -256,7 +261,7 @@ class TestHyperliquidClientFixed:
         """Test that rate limiter is used for API calls"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(client.rate_limiter, 'execute') as mock_execute:
+        with patch.object(client.rate_limiter, "execute") as mock_execute:
             mock_execute.return_value = {"assetPositions": []}
 
             await client.get_user_state(user_address)
@@ -268,14 +273,17 @@ class TestHyperliquidClientFixed:
         """Test error handling includes correlation ID"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(client.info, 'user_state') as mock_user_state:
+        with patch.object(client.info, "user_state") as mock_user_state:
             mock_user_state.side_effect = Exception("API Error")
 
             with pytest.raises(Exception) as exc_info:
                 await client.get_user_state(user_address)
 
             # Should handle gracefully or include correlation info
-            assert "API Error" in str(exc_info.value) or "correlation" in str(exc_info.value).lower()
+            assert (
+                "API Error" in str(exc_info.value)
+                or "correlation" in str(exc_info.value).lower()
+            )
 
     @pytest.mark.asyncio
     async def test_funding_history(self, client):
@@ -283,7 +291,7 @@ class TestHyperliquidClientFixed:
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
         start_time = 1234567890
 
-        with patch.object(client.info, 'funding_history') as mock_funding:
+        with patch.object(client.info, "funding_history") as mock_funding:
             mock_funding.return_value = [
                 {"coin": "BTC", "fundingRate": "0.0001", "time": start_time}
             ]

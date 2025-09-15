@@ -1,6 +1,7 @@
 """
 Rate limiter for API calls.
 """
+
 import asyncio
 import time
 from typing import Dict, Any
@@ -32,21 +33,24 @@ class RateLimiter:
             # Add tokens based on time passed
             time_passed = now - self.last_update
             self.tokens = min(
-                self.burst_size,
-                self.tokens + time_passed * self.requests_per_second
+                self.burst_size, self.tokens + time_passed * self.requests_per_second
             )
             self.last_update = now
 
             if self.tokens >= tokens_needed:
                 self.tokens -= tokens_needed
-                logger.debug("Rate limit tokens acquired",
-                           tokens_used=tokens_needed,
-                           tokens_remaining=self.tokens)
+                logger.debug(
+                    "Rate limit tokens acquired",
+                    tokens_used=tokens_needed,
+                    tokens_remaining=self.tokens,
+                )
                 return True
             else:
-                logger.warning("Rate limit exceeded",
-                             tokens_needed=tokens_needed,
-                             tokens_available=self.tokens)
+                logger.warning(
+                    "Rate limit exceeded",
+                    tokens_needed=tokens_needed,
+                    tokens_available=self.tokens,
+                )
                 return False
 
     async def wait_for_tokens(self, tokens_needed: int = 1):
@@ -67,8 +71,7 @@ class RateLimiter:
         now = time.time()
         time_passed = now - self.last_update
         current_tokens = min(
-            self.burst_size,
-            self.tokens + time_passed * self.requests_per_second
+            self.burst_size, self.tokens + time_passed * self.requests_per_second
         )
 
         return {
@@ -76,5 +79,5 @@ class RateLimiter:
             "burst_size": self.burst_size,
             "current_tokens": current_tokens,
             "tokens_until_full": self.burst_size - current_tokens,
-            "time_to_next_token": 1.0 / self.requests_per_second
+            "time_to_next_token": 1.0 / self.requests_per_second,
         }

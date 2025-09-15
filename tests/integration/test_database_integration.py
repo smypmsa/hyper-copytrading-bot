@@ -1,15 +1,15 @@
 """
 Tests for database manager functionality.
 """
+
 import pytest
-import asyncio
 import tempfile
 import os
 from unittest.mock import AsyncMock
-from decimal import Decimal
 
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from database.manager import DatabaseManager, ConstraintViolationError
 from database.models import DatabaseSchema
@@ -21,15 +21,20 @@ class TestDatabaseManager:
     @pytest.fixture
     async def db_manager(self):
         """Create DatabaseManager with temporary database"""
-        with tempfile.NamedTemporaryFile(delete=False, suffix='.db') as tf:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as tf:
             db_path = tf.name
 
         # Mock encryption manager
+        from unittest.mock import MagicMock
         db = DatabaseManager(db_path)
-        db.encryption_manager = AsyncMock()
+        db.encryption_manager = MagicMock()
         db.encryption_manager.encrypt_api_key.return_value = {
             "encrypted_key": "test_encrypted",
-            "salt": "test_salt"
+            "salt": "test_salt",
+        }
+        db.encryption_manager.encrypt_api_key_with_salt.return_value = {
+            "encrypted_key": "test_encrypted",
+            "salt": "test_salt",
         }
 
         await db.initialize()
@@ -48,11 +53,20 @@ class TestDatabaseManager:
     async def test_database_initialization(self, db_manager):
         """Test database initialization"""
         # Database should be initialized and ready
-        result = await db_manager.execute_query("SELECT name FROM sqlite_master WHERE type='table'")
+        result = await db_manager.execute_query(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
         table_names = [row["name"] for row in result]
 
         # Check that all required tables exist
-        expected_tables = ["users", "leaders", "subscriptions", "trades", "user_settings", "daily_stats"]
+        expected_tables = [
+            "users",
+            "leaders",
+            "subscriptions",
+            "trades",
+            "user_settings",
+            "daily_stats",
+        ]
         for table in expected_tables:
             assert table in table_names
 
@@ -64,7 +78,7 @@ class TestDatabaseManager:
             "username": "test_user",
             "wallet_address": "0x123456789abcdef",
             "api_key": "test_api_key",
-            "secret_key": "test_secret_key"
+            "secret_key": "test_secret_key",
         }
 
         result = await db_manager.create_user(**user_data)
@@ -80,10 +94,7 @@ class TestDatabaseManager:
     @pytest.mark.asyncio
     async def test_create_leader(self, db_manager):
         """Test creating a leader"""
-        leader_data = {
-            "address": "0x987654321fedcba",
-            "name": "Test Leader"
-        }
+        leader_data = {"address": "0x987654321fedcba", "name": "Test Leader"}
 
         result = await db_manager.create_leader(**leader_data)
         assert result is True
@@ -101,11 +112,11 @@ class TestDatabaseManager:
         # First create user and leader
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         result = await db_manager.create_subscription(12345, "0x456", 0.5)
@@ -114,7 +125,7 @@ class TestDatabaseManager:
         # Verify subscription was created
         subscriptions = await db_manager.execute_query(
             "SELECT * FROM subscriptions WHERE telegram_id = ? AND leader_address = ?",
-            (12345, "0x456")
+            (12345, "0x456"),
         )
         assert len(subscriptions) == 1
         assert float(subscriptions[0]["copy_ratio"]) == 0.5
@@ -125,11 +136,11 @@ class TestDatabaseManager:
         # Setup user and leader
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         trade_id = await db_manager.record_trade(
@@ -138,7 +149,7 @@ class TestDatabaseManager:
             symbol="BTC",
             side="B",
             size="1.0",
-            price="50000"
+            price="50000",
         )
 
         assert trade_id > 0
@@ -157,14 +168,16 @@ class TestDatabaseManager:
         # Setup and create a trade
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
-        trade_id = await db_manager.record_trade(12345, "0x456", "BTC", "B", "1.0", "50000")
+        trade_id = await db_manager.record_trade(
+            12345, "0x456", "BTC", "B", "1.0", "50000"
+        )
 
         # Update status
         result = await db_manager.update_trade_status(trade_id, "filled")
@@ -182,11 +195,11 @@ class TestDatabaseManager:
         # Setup data
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
         await db_manager.create_subscription(12345, "0x456", 0.5)
 
@@ -200,11 +213,11 @@ class TestDatabaseManager:
         # Setup user and leader
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         # Try to create subscription with invalid copy ratio
@@ -220,7 +233,7 @@ class TestDatabaseManager:
         # Setup user
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
 
         # Insert initial settings
@@ -247,11 +260,11 @@ class TestDatabaseManager:
         # Setup data
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (12345, "test_user", "0x123")
+            (12345, "test_user", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         # Create multiple trades
@@ -281,13 +294,13 @@ class TestDatabaseManager:
             # Setup user
             await db_manager.execute_query(
                 "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-                (12345, "test_user", "0x123")
+                (12345, "test_user", "0x123"),
             )
 
             # This should work
             await db_manager.execute_query(
                 "UPDATE users SET username = ? WHERE telegram_id = ?",
-                ("updated_user", 12345)
+                ("updated_user", 12345),
             )
 
             # Verify update

@@ -1,14 +1,15 @@
 """
 Tests for the Advanced Rate Limiter with exponential backoff and circuit breaker.
 """
+
 import pytest
 import asyncio
 import time
-from unittest.mock import AsyncMock, Mock
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from trading.advanced_rate_limiter import (
     AdvancedRateLimiter,
@@ -18,7 +19,7 @@ from trading.advanced_rate_limiter import (
     BackoffStrategy,
     CircuitBreakerConfig,
     RateLimitConfig,
-    CircuitState
+    CircuitState,
 )
 
 
@@ -32,7 +33,7 @@ class TestExponentialBackoff:
             max_delay=1.0,
             multiplier=2.0,
             jitter=False,  # Disable jitter for predictable tests
-            max_retries=3
+            max_retries=3,
         )
 
     @pytest.fixture
@@ -96,7 +97,7 @@ class TestCircuitBreaker:
         return CircuitBreakerConfig(
             failure_threshold=3,
             success_threshold=2,
-            timeout=0.1  # Short timeout for testing
+            timeout=0.1,  # Short timeout for testing
         )
 
     @pytest.fixture
@@ -106,6 +107,7 @@ class TestCircuitBreaker:
     @pytest.mark.asyncio
     async def test_circuit_breaker_closed_state(self, circuit_breaker):
         """Test circuit breaker in closed state allows calls"""
+
         async def successful_func():
             return "success"
 
@@ -116,6 +118,7 @@ class TestCircuitBreaker:
     @pytest.mark.asyncio
     async def test_circuit_breaker_opens_on_failures(self, circuit_breaker):
         """Test circuit breaker opens after failure threshold"""
+
         async def failing_func():
             raise Exception("Test failure")
 
@@ -147,6 +150,7 @@ class TestCircuitBreaker:
         circuit_breaker.failure_count = 5
         circuit_breaker.state = CircuitState.OPEN
         from datetime import datetime
+
         circuit_breaker.last_failure_time = datetime.utcnow()
 
         # Wait for timeout
@@ -193,7 +197,7 @@ class TestSlidingWindowRateLimiter:
     def rate_config(self):
         return RateLimitConfig(
             requests_per_second=10.0,
-            window_size=1.0  # 1 second window for testing
+            window_size=1.0,  # 1 second window for testing
         )
 
     @pytest.fixture
@@ -287,6 +291,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_successful_execution(self, advanced_limiter):
         """Test successful function execution"""
+
         async def successful_func(value):
             return f"success: {value}"
 
@@ -316,6 +321,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_max_retries_exceeded(self, advanced_limiter):
         """Test behavior when max retries are exceeded"""
+
         async def always_failing():
             raise Exception("Persistent failure")
 
@@ -343,6 +349,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_circuit_breaker_integration(self, advanced_limiter):
         """Test circuit breaker integration"""
+
         async def failing_func():
             raise Exception("Service unavailable")
 
@@ -362,6 +369,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_rate_limiting_integration(self, advanced_limiter):
         """Test rate limiting integration"""
+
         async def quick_func():
             return "quick"
 
@@ -383,6 +391,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_batch_execution_ordered(self, advanced_limiter):
         """Test batch execution with preserved order"""
+
         async def numbered_func(num):
             await asyncio.sleep(0.01)  # Small delay
             return f"result_{num}"
@@ -398,6 +407,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_batch_execution_concurrent(self, advanced_limiter):
         """Test batch execution with concurrency"""
+
         async def slow_func(num):
             await asyncio.sleep(0.1)
             return f"result_{num}"
@@ -406,9 +416,7 @@ class TestAdvancedRateLimiter:
 
         start_time = time.time()
         results = await advanced_limiter.execute_batch(
-            requests,
-            preserve_order=False,
-            max_concurrent=3
+            requests, preserve_order=False, max_concurrent=3
         )
         duration = time.time() - start_time
 
@@ -420,6 +428,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_health_check(self, advanced_limiter):
         """Test health check functionality"""
+
         # Execute some successful requests
         async def healthy_func():
             return "healthy"
@@ -457,8 +466,11 @@ class TestAdvancedRateLimiter:
         # Verify all expected statistics are present
         stats = status["statistics"]
         expected_stats = [
-            "total_requests", "successful_requests", "failed_requests",
-            "rate_limited_requests", "circuit_breaker_rejections"
+            "total_requests",
+            "successful_requests",
+            "failed_requests",
+            "rate_limited_requests",
+            "circuit_breaker_rejections",
         ]
         for stat in expected_stats:
             assert stat in stats
@@ -480,6 +492,7 @@ class TestAdvancedRateLimiter:
     @pytest.mark.asyncio
     async def test_execute_with_custom_weight(self, advanced_limiter):
         """Test execution with custom weight"""
+
         async def weighted_func():
             return "weighted"
 
@@ -500,7 +513,7 @@ class TestIntegrationScenarios:
         limiter = AdvancedRateLimiter(
             rate_config=RateLimitConfig(requests_per_second=10.0),
             backoff_strategy=BackoffStrategy(initial_delay=0.05, max_retries=2),
-            circuit_config=CircuitBreakerConfig(failure_threshold=3, timeout=0.2)
+            circuit_config=CircuitBreakerConfig(failure_threshold=3, timeout=0.2),
         )
 
         call_count = 0

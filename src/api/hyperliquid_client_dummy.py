@@ -1,9 +1,9 @@
 """
 Hyperliquid API client wrapper with testnet support.
 """
+
 import asyncio
-from typing import Dict, List, Any, Optional
-from decimal import Decimal
+from typing import Dict, List, Any
 import structlog
 
 logger = structlog.get_logger()
@@ -11,8 +11,10 @@ logger = structlog.get_logger()
 
 class TradingError(Exception):
     """Base trading error with correlation ID"""
+
     def __init__(self, message: str, correlation_id: str = None):
         import uuid
+
         self.correlation_id = correlation_id or str(uuid.uuid4())
         super().__init__(f"{message} [ID: {self.correlation_id}]")
 
@@ -25,8 +27,16 @@ class HyperliquidClient:
     def __init__(self, api_key: str = None, testnet: bool = True):
         self.api_key = api_key
         self.testnet = testnet
-        self.base_url = "https://api.hyperliquid-testnet.xyz" if testnet else "https://api.hyperliquid.xyz"
-        self.ws_url = "wss://api.hyperliquid-testnet.xyz/ws" if testnet else "wss://api.hyperliquid.xyz/ws"
+        self.base_url = (
+            "https://api.hyperliquid-testnet.xyz"
+            if testnet
+            else "https://api.hyperliquid.xyz"
+        )
+        self.ws_url = (
+            "wss://api.hyperliquid-testnet.xyz/ws"
+            if testnet
+            else "wss://api.hyperliquid.xyz/ws"
+        )
 
     async def get_user_state(self, user_address: str) -> Dict[str, Any]:
         """Get user account state with dummy data"""
@@ -44,18 +54,18 @@ class HyperliquidClient:
                         "positionValue": "2500.0",
                         "returnOnEquity": "0.0",
                         "szi": "1.0",
-                        "unrealizedPnl": "0.0"
+                        "unrealizedPnl": "0.0",
                     },
-                    "type": "oneWay"
+                    "type": "oneWay",
                 }
             ],
             "crossMarginSummary": {
                 "accountValue": "10000.0",
                 "totalMarginUsed": "2500.0",
                 "totalNtlPos": "2500.0",
-                "totalRawUsd": "7500.0"
+                "totalRawUsd": "7500.0",
             },
-            "withdrawable": "7500.0"
+            "withdrawable": "7500.0",
         }
 
     async def get_open_orders(self, user_address: str) -> List[Dict[str, Any]]:
@@ -70,7 +80,7 @@ class HyperliquidClient:
                 "sz": "0.5",
                 "oid": 123456,
                 "timestamp": 1640995200000,
-                "origSz": "0.5"
+                "origSz": "0.5",
             }
         ]
 
@@ -84,16 +94,8 @@ class HyperliquidClient:
             "status": "ok",
             "response": {
                 "type": "order",
-                "data": {
-                    "statuses": [
-                        {
-                            "resting": {
-                                "oid": 789012
-                            }
-                        }
-                    ]
-                }
-            }
+                "data": {"statuses": [{"resting": {"oid": 789012}}]},
+            },
         }
 
     async def cancel_order(self, oid: int, coin: str) -> Dict[str, Any]:
@@ -102,12 +104,7 @@ class HyperliquidClient:
 
         return {
             "status": "ok",
-            "response": {
-                "type": "cancel",
-                "data": {
-                    "statuses": ["success"]
-                }
-            }
+            "response": {"type": "cancel", "data": {"statuses": ["success"]}},
         }
 
     async def get_market_data(self, coin: str) -> Dict[str, Any]:
@@ -115,18 +112,14 @@ class HyperliquidClient:
         await asyncio.sleep(0.05)
 
         # Dummy market data
-        dummy_prices = {
-            "ETH": "2500.0",
-            "BTC": "45000.0",
-            "SOL": "100.0"
-        }
+        dummy_prices = {"ETH": "2500.0", "BTC": "45000.0", "SOL": "100.0"}
 
         return {
             "coin": coin,
             "markPx": dummy_prices.get(coin, "100.0"),
             "midPx": dummy_prices.get(coin, "100.0"),
             "prevDayPx": dummy_prices.get(coin, "95.0"),
-            "dayNtlVlm": "1000000.0"
+            "dayNtlVlm": "1000000.0",
         }
 
     async def get_fills(self, user_address: str) -> List[Dict[str, Any]]:
@@ -142,6 +135,6 @@ class HyperliquidClient:
                 "time": 1640995200000,
                 "oid": 123456,
                 "crossed": False,
-                "fee": "2.5"
+                "fee": "2.5",
             }
         ]

@@ -1,9 +1,9 @@
 """
 Comprehensive alerting system for copy trading bot.
 """
-import asyncio
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timedelta
+
+from typing import Dict, Any, List
+from datetime import datetime
 from dataclasses import dataclass, field
 from enum import Enum
 import structlog
@@ -13,6 +13,7 @@ logger = structlog.get_logger()
 
 class AlertSeverity(Enum):
     """Alert severity levels"""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -21,6 +22,7 @@ class AlertSeverity(Enum):
 
 class AlertStatus(Enum):
     """Alert status"""
+
     ACTIVE = "active"
     RESOLVED = "resolved"
     ACKNOWLEDGED = "acknowledged"
@@ -29,6 +31,7 @@ class AlertStatus(Enum):
 @dataclass
 class Alert:
     """Alert data structure"""
+
     id: str
     title: str
     description: str
@@ -50,7 +53,7 @@ class Alert:
             "created_at": self.created_at.isoformat(),
             "source": self.source,
             "metadata": self.metadata,
-            "tags": self.tags
+            "tags": self.tags,
         }
 
 
@@ -62,9 +65,15 @@ class AlertManager:
         self.alert_history: List[Alert] = []
         self.alert_counter = 0
 
-    async def create_alert(self, title: str, description: str, severity: AlertSeverity,
-                          source: str = "system", metadata: Dict[str, Any] = None,
-                          tags: List[str] = None) -> Alert:
+    async def create_alert(
+        self,
+        title: str,
+        description: str,
+        severity: AlertSeverity,
+        source: str = "system",
+        metadata: Dict[str, Any] = None,
+        tags: List[str] = None,
+    ) -> Alert:
         """Create new alert"""
         self.alert_counter += 1
         alert_id = f"alert_{self.alert_counter}_{int(datetime.utcnow().timestamp())}"
@@ -76,7 +85,7 @@ class AlertManager:
             severity=severity,
             source=source,
             metadata=metadata or {},
-            tags=tags or []
+            tags=tags or [],
         )
 
         self.active_alerts[alert_id] = alert
@@ -109,7 +118,10 @@ class AlertManager:
     def get_active_alerts(self) -> List[Dict[str, Any]]:
         """Get all active alerts"""
         alerts = list(self.active_alerts.values())
-        return [alert.to_dict() for alert in sorted(alerts, key=lambda x: x.created_at, reverse=True)]
+        return [
+            alert.to_dict()
+            for alert in sorted(alerts, key=lambda x: x.created_at, reverse=True)
+        ]
 
 
 # Global alert manager instance

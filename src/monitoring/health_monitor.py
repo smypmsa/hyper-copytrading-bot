@@ -1,6 +1,7 @@
 """
 Comprehensive health monitoring and alerting system.
 """
+
 import asyncio
 from typing import Dict, List, Any, Optional, Callable
 from datetime import datetime, timedelta
@@ -13,6 +14,7 @@ logger = structlog.get_logger()
 
 class AlertSeverity(Enum):
     """Alert severity levels"""
+
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
@@ -22,6 +24,7 @@ class AlertSeverity(Enum):
 @dataclass
 class HealthCheck:
     """Health check configuration"""
+
     name: str
     check_function: Callable
     interval_seconds: int = 60
@@ -36,6 +39,7 @@ class HealthCheck:
 @dataclass
 class Alert:
     """Alert data structure"""
+
     id: str
     timestamp: datetime
     severity: AlertSeverity
@@ -57,17 +61,19 @@ class HealthMonitor:
         self.alert_handlers = alert_handlers or []
         self.running = False
         self.stats = {
-            'total_checks': 0,
-            'successful_checks': 0,
-            'failed_checks': 0,
-            'alerts_sent': 0,
-            'uptime_start': datetime.utcnow()
+            "total_checks": 0,
+            "successful_checks": 0,
+            "failed_checks": 0,
+            "alerts_sent": 0,
+            "uptime_start": datetime.utcnow(),
         }
 
     def add_health_check(self, check: HealthCheck):
         """Add a health check to monitor"""
         self.health_checks[check.name] = check
-        logger.info("Health check added", name=check.name, interval=check.interval_seconds)
+        logger.info(
+            "Health check added", name=check.name, interval=check.interval_seconds
+        )
 
     def add_alert_handler(self, handler: Callable):
         """Add alert handler function"""
@@ -80,7 +86,7 @@ class HealthMonitor:
             return
 
         self.running = True
-        self.stats['uptime_start'] = datetime.utcnow()
+        self.stats["uptime_start"] = datetime.utcnow()
 
         logger.info("Starting health monitoring", checks=len(self.health_checks))
 
@@ -119,19 +125,20 @@ class HealthMonitor:
 
     async def _execute_health_check(self, check: HealthCheck):
         """Execute a single health check"""
-        self.stats['total_checks'] += 1
+        self.stats["total_checks"] += 1
         check.last_check = datetime.utcnow()
 
         try:
             # Run the check with timeout
             result = await asyncio.wait_for(
-                check.check_function(),
-                timeout=check.timeout_seconds
+                check.check_function(), timeout=check.timeout_seconds
             )
 
-            if result is True or (isinstance(result, dict) and result.get('healthy', False)):
+            if result is True or (
+                isinstance(result, dict) and result.get("healthy", False)
+            ):
                 # Check passed
-                self.stats['successful_checks'] += 1
+                self.stats["successful_checks"] += 1
 
                 # Reset failure count
                 if check.consecutive_failures > 0:
@@ -147,43 +154,53 @@ class HealthMonitor:
                 await self._handle_failure(check, "Check returned unhealthy status")
 
         except asyncio.TimeoutError:
-            await self._handle_failure(check, f"Check timed out after {check.timeout_seconds}s")
+            await self._handle_failure(
+                check, f"Check timed out after {check.timeout_seconds}s"
+            )
 
         except Exception as e:
             await self._handle_failure(check, str(e))
 
     async def _handle_failure(self, check: HealthCheck, error: str):
         """Handle health check failure"""
-        self.stats['failed_checks'] += 1
+        self.stats["failed_checks"] += 1
         check.consecutive_failures += 1
         check.last_error = error
 
-        logger.warning("Health check failed",
-                      check=check.name,
-                      consecutive_failures=check.consecutive_failures,
-                      error=error)
+        logger.warning(
+            "Health check failed",
+            check=check.name,
+            consecutive_failures=check.consecutive_failures,
+            error=error,
+        )
 
         # Send alert if threshold reached
         if check.consecutive_failures >= check.max_failures:
-            severity = AlertSeverity.ERROR if check.consecutive_failures == check.max_failures else AlertSeverity.CRITICAL
+            severity = (
+                AlertSeverity.ERROR
+                if check.consecutive_failures == check.max_failures
+                else AlertSeverity.CRITICAL
+            )
 
             await self._send_alert(
                 severity=severity,
                 component=check.name,
                 message=f"Health check failing: {error}",
                 details={
-                    'consecutive_failures': check.consecutive_failures,
-                    'max_failures': check.max_failures,
-                    'last_error': error,
-                    'check_interval': check.interval_seconds
-                }
+                    "consecutive_failures": check.consecutive_failures,
+                    "max_failures": check.max_failures,
+                    "last_error": error,
+                    "check_interval": check.interval_seconds,
+                },
             )
 
     async def _handle_recovery(self, check: HealthCheck):
         """Handle health check recovery"""
-        logger.info("Health check recovered",
-                   check=check.name,
-                   previous_failures=check.consecutive_failures)
+        logger.info(
+            "Health check recovered",
+            check=check.name,
+            previous_failures=check.consecutive_failures,
+        )
 
         # Send recovery alert
         await self._send_alert(
@@ -191,13 +208,18 @@ class HealthMonitor:
             component=check.name,
             message=f"Health check recovered after {check.consecutive_failures} failures",
             details={
-                'previous_failures': check.consecutive_failures,
-                'recovery_time': datetime.utcnow().isoformat()
-            }
+                "previous_failures": check.consecutive_failures,
+                "recovery_time": datetime.utcnow().isoformat(),
+            },
         )
 
-    async def _send_alert(self, severity: AlertSeverity, component: str,
-                         message: str, details: Dict[str, Any] = None):
+    async def _send_alert(
+        self,
+        severity: AlertSeverity,
+        component: str,
+        message: str,
+        details: Dict[str, Any] = None,
+    ):
         """Send alert through all handlers"""
         alert = Alert(
             id=f"{component}_{datetime.utcnow().timestamp()}",
@@ -205,16 +227,15 @@ class HealthMonitor:
             severity=severity,
             component=component,
             message=message,
-            details=details or {}
+            details=details or {},
         )
 
         self.alerts.append(alert)
-        self.stats['alerts_sent'] += 1
+        self.stats["alerts_sent"] += 1
 
-        logger.info("Alert sent",
-                   severity=severity.value,
-                   component=component,
-                   message=message)
+        logger.info(
+            "Alert sent", severity=severity.value, component=component, message=message
+        )
 
         # Call alert handlers
         for handler in self.alert_handlers:
@@ -233,8 +254,13 @@ class HealthMonitor:
 
                 initial_count = len(self.alerts)
                 self.alerts = [
-                    alert for alert in self.alerts
-                    if not (alert.resolved and alert.resolved_at and alert.resolved_at < cutoff_time)
+                    alert
+                    for alert in self.alerts
+                    if not (
+                        alert.resolved
+                        and alert.resolved_at
+                        and alert.resolved_at < cutoff_time
+                    )
                 ]
 
                 cleaned_count = initial_count - len(self.alerts)
@@ -247,11 +273,12 @@ class HealthMonitor:
     def get_health_status(self) -> Dict[str, Any]:
         """Get current health status"""
         now = datetime.utcnow()
-        uptime_seconds = (now - self.stats['uptime_start']).total_seconds()
+        uptime_seconds = (now - self.stats["uptime_start"]).total_seconds()
 
         # Calculate overall health
         failing_checks = [
-            check for check in self.health_checks.values()
+            check
+            for check in self.health_checks.values()
             if check.consecutive_failures >= check.max_failures
         ]
 
@@ -264,25 +291,27 @@ class HealthMonitor:
 
         # Recent alerts
         recent_alerts = [
-            alert for alert in self.alerts
+            alert
+            for alert in self.alerts
             if not alert.resolved and alert.timestamp > (now - timedelta(hours=1))
         ]
 
         return {
-            'overall_status': overall_status,
-            'uptime_seconds': uptime_seconds,
-            'running': self.running,
-            'health_checks': {
-                'total': len(self.health_checks),
-                'enabled': len([c for c in self.health_checks.values() if c.enabled]),
-                'failing': len(failing_checks),
-                'failing_checks': [c.name for c in failing_checks]
+            "overall_status": overall_status,
+            "uptime_seconds": uptime_seconds,
+            "running": self.running,
+            "health_checks": {
+                "total": len(self.health_checks),
+                "enabled": len([c for c in self.health_checks.values() if c.enabled]),
+                "failing": len(failing_checks),
+                "failing_checks": [c.name for c in failing_checks],
             },
-            'stats': self.stats.copy(),
-            'success_rate': self.stats['successful_checks'] / max(self.stats['total_checks'], 1),
-            'recent_alerts': len(recent_alerts),
-            'total_alerts': len(self.alerts),
-            'unresolved_alerts': len([a for a in self.alerts if not a.resolved])
+            "stats": self.stats.copy(),
+            "success_rate": self.stats["successful_checks"]
+            / max(self.stats["total_checks"], 1),
+            "recent_alerts": len(recent_alerts),
+            "total_alerts": len(self.alerts),
+            "unresolved_alerts": len([a for a in self.alerts if not a.resolved]),
         }
 
     def get_check_details(self) -> Dict[str, Dict[str, Any]]:
@@ -291,15 +320,21 @@ class HealthMonitor:
 
         for name, check in self.health_checks.items():
             details[name] = {
-                'name': name,
-                'enabled': check.enabled,
-                'interval_seconds': check.interval_seconds,
-                'timeout_seconds': check.timeout_seconds,
-                'max_failures': check.max_failures,
-                'consecutive_failures': check.consecutive_failures,
-                'last_check': check.last_check.isoformat() if check.last_check else None,
-                'last_error': check.last_error,
-                'status': 'failing' if check.consecutive_failures >= check.max_failures else 'healthy'
+                "name": name,
+                "enabled": check.enabled,
+                "interval_seconds": check.interval_seconds,
+                "timeout_seconds": check.timeout_seconds,
+                "max_failures": check.max_failures,
+                "consecutive_failures": check.consecutive_failures,
+                "last_check": (
+                    check.last_check.isoformat() if check.last_check else None
+                ),
+                "last_error": check.last_error,
+                "status": (
+                    "failing"
+                    if check.consecutive_failures >= check.max_failures
+                    else "healthy"
+                ),
             }
 
         return details
@@ -309,20 +344,21 @@ class HealthMonitor:
         cutoff_time = datetime.utcnow() - timedelta(hours=hours)
 
         recent_alerts = [
-            alert for alert in self.alerts
-            if alert.timestamp > cutoff_time
+            alert for alert in self.alerts if alert.timestamp > cutoff_time
         ]
 
         return [
             {
-                'id': alert.id,
-                'timestamp': alert.timestamp.isoformat(),
-                'severity': alert.severity.value,
-                'component': alert.component,
-                'message': alert.message,
-                'details': alert.details,
-                'resolved': alert.resolved,
-                'resolved_at': alert.resolved_at.isoformat() if alert.resolved_at else None
+                "id": alert.id,
+                "timestamp": alert.timestamp.isoformat(),
+                "severity": alert.severity.value,
+                "component": alert.component,
+                "message": alert.message,
+                "details": alert.details,
+                "resolved": alert.resolved,
+                "resolved_at": (
+                    alert.resolved_at.isoformat() if alert.resolved_at else None
+                ),
             }
             for alert in sorted(recent_alerts, key=lambda a: a.timestamp, reverse=True)
         ]
@@ -344,35 +380,36 @@ class HealthMonitor:
 
         for name, check in self.health_checks.items():
             if not check.enabled:
-                results[name] = {'status': 'disabled'}
+                results[name] = {"status": "disabled"}
                 continue
 
             try:
                 start_time = datetime.utcnow()
                 result = await asyncio.wait_for(
-                    check.check_function(),
-                    timeout=check.timeout_seconds
+                    check.check_function(), timeout=check.timeout_seconds
                 )
                 duration = (datetime.utcnow() - start_time).total_seconds()
 
                 results[name] = {
-                    'status': 'healthy' if result is True or (isinstance(result, dict) and result.get('healthy', False)) else 'unhealthy',
-                    'duration_seconds': duration,
-                    'result': result
+                    "status": (
+                        "healthy"
+                        if result is True
+                        or (isinstance(result, dict) and result.get("healthy", False))
+                        else "unhealthy"
+                    ),
+                    "duration_seconds": duration,
+                    "result": result,
                 }
 
             except asyncio.TimeoutError:
                 results[name] = {
-                    'status': 'timeout',
-                    'duration_seconds': check.timeout_seconds,
-                    'error': f'Timed out after {check.timeout_seconds}s'
+                    "status": "timeout",
+                    "duration_seconds": check.timeout_seconds,
+                    "error": f"Timed out after {check.timeout_seconds}s",
                 }
 
             except Exception as e:
-                results[name] = {
-                    'status': 'error',
-                    'error': str(e)
-                }
+                results[name] = {"status": "error", "error": str(e)}
 
         return results
 
@@ -395,14 +432,14 @@ async def check_hyperliquid_api(client) -> Dict[str, Any]:
             # Try to get market data for BTC
             market_data = await client.get_market_data("BTC")
             return {
-                'healthy': True,
-                'btc_price': market_data.get('markPx'),
-                'response_time_ms': 100  # Could measure actual response time
+                "healthy": True,
+                "btc_price": market_data.get("markPx"),
+                "response_time_ms": 100,  # Could measure actual response time
             }
         else:
-            return {'healthy': False, 'error': 'Connection test failed'}
+            return {"healthy": False, "error": "Connection test failed"}
     except Exception as e:
-        return {'healthy': False, 'error': str(e)}
+        return {"healthy": False, "error": str(e)}
 
 
 async def check_websocket_connection(ws_manager) -> Dict[str, Any]:
@@ -410,14 +447,14 @@ async def check_websocket_connection(ws_manager) -> Dict[str, Any]:
     try:
         status = ws_manager.get_subscription_status()
         return {
-            'healthy': status['connected'] and status['running'],
-            'connected': status['connected'],
-            'running': status['running'],
-            'subscriptions': status['total_subscriptions'],
-            'reconnect_count': status.get('reconnect_count', 0)
+            "healthy": status["connected"] and status["running"],
+            "connected": status["connected"],
+            "running": status["running"],
+            "subscriptions": status["total_subscriptions"],
+            "reconnect_count": status.get("reconnect_count", 0),
         }
     except Exception as e:
-        return {'healthy': False, 'error': str(e)}
+        return {"healthy": False, "error": str(e)}
 
 
 async def check_order_executor_health(executor) -> Dict[str, Any]:
@@ -426,15 +463,15 @@ async def check_order_executor_health(executor) -> Dict[str, Any]:
         stats = executor.get_execution_stats()
 
         # Consider unhealthy if error rate is too high
-        error_rate = stats['failed_orders'] / max(stats['total_orders'], 1)
+        error_rate = stats["failed_orders"] / max(stats["total_orders"], 1)
         healthy = error_rate < 0.5  # Less than 50% failure rate
 
         return {
-            'healthy': healthy,
-            'total_orders': stats['total_orders'],
-            'success_rate': stats['success_rate'],
-            'average_latency_ms': stats['average_latency_ms'],
-            'rate_limiter_status': stats.get('rate_limiter', {})
+            "healthy": healthy,
+            "total_orders": stats["total_orders"],
+            "success_rate": stats["success_rate"],
+            "average_latency_ms": stats["average_latency_ms"],
+            "rate_limiter_status": stats.get("rate_limiter", {}),
         }
     except Exception as e:
-        return {'healthy': False, 'error': str(e)}
+        return {"healthy": False, "error": str(e)}

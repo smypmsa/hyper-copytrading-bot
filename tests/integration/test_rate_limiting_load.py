@@ -5,9 +5,13 @@ Load tests for API rate limiting - critical missing functionality from the repor
 import pytest
 import asyncio
 import time
-from unittest.mock import AsyncMock, patch
 
-from src.trading.advanced_rate_limiter import AdvancedRateLimiter, RateLimitConfig, BackoffStrategy, CircuitBreakerConfig
+from src.trading.advanced_rate_limiter import (
+    AdvancedRateLimiter,
+    RateLimitConfig,
+    BackoffStrategy,
+    CircuitBreakerConfig,
+)
 
 
 class TestRateLimitingLoad:
@@ -20,20 +24,18 @@ class TestRateLimitingLoad:
             rate_config=RateLimitConfig(
                 requests_per_second=5.0,  # Low limit for testing
                 burst_size=10,
-                window_size=1.0
+                window_size=1.0,
             ),
             backoff_strategy=BackoffStrategy(
                 initial_delay=0.1,
                 max_delay=1.0,
                 multiplier=2.0,
                 jitter=False,  # Disable jitter for predictable tests
-                max_retries=3
+                max_retries=3,
             ),
             circuit_config=CircuitBreakerConfig(
-                failure_threshold=3,
-                success_threshold=2,
-                timeout=5.0
-            )
+                failure_threshold=3, success_threshold=2, timeout=5.0
+            ),
         )
 
     @pytest.mark.asyncio
@@ -75,12 +77,17 @@ class TestRateLimitingLoad:
         assert elapsed >= 1.0, f"Rate limiting not working: {elapsed}s"
 
         # Some requests should be rate limited
-        rate_limited = sum(1 for r in results if isinstance(r, Exception) and "rate limit" in str(r).lower())
+        rate_limited = sum(
+            1
+            for r in results
+            if isinstance(r, Exception) and "rate limit" in str(r).lower()
+        )
         assert rate_limited > 0, "No rate limiting detected"
 
     @pytest.mark.asyncio
     async def test_exponential_backoff(self, rate_limiter):
         """Test exponential backoff behavior"""
+
         # Mock API call that always fails
         async def failing_api_call():
             raise Exception("API Error")
@@ -99,6 +106,7 @@ class TestRateLimitingLoad:
     @pytest.mark.asyncio
     async def test_circuit_breaker_activation(self, rate_limiter):
         """Test circuit breaker activation under high failure rate"""
+
         # Mock API call that always fails
         async def failing_api_call():
             raise Exception("Service Unavailable")
@@ -114,7 +122,10 @@ class TestRateLimitingLoad:
         with pytest.raises(Exception) as exc_info:
             await rate_limiter.execute(failing_api_call)
 
-        assert "circuit breaker" in str(exc_info.value).lower() or "open" in str(exc_info.value).lower()
+        assert (
+            "circuit breaker" in str(exc_info.value).lower()
+            or "open" in str(exc_info.value).lower()
+        )
 
     @pytest.mark.asyncio
     async def test_concurrent_request_handling(self, rate_limiter):
@@ -124,7 +135,10 @@ class TestRateLimitingLoad:
         start_time = time.time()
 
         # Launch concurrent requests
-        tasks = [rate_limiter.execute(self._mock_api_call) for _ in range(concurrent_requests)]
+        tasks = [
+            rate_limiter.execute(self._mock_api_call)
+            for _ in range(concurrent_requests)
+        ]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         elapsed = time.time() - start_time
@@ -159,8 +173,12 @@ class TestRateLimitingLoad:
         requests_per_second = request_count / elapsed
 
         # Should maintain reasonable throughput
-        assert requests_per_second > 1.0, f"Too low throughput: {requests_per_second} req/s"
-        assert requests_per_second < 20.0, f"Rate limiting not working: {requests_per_second} req/s"
+        assert requests_per_second > 1.0, (
+            f"Too low throughput: {requests_per_second} req/s"
+        )
+        assert requests_per_second < 20.0, (
+            f"Rate limiting not working: {requests_per_second} req/s"
+        )
 
     @pytest.mark.asyncio
     async def test_memory_usage_under_load(self, rate_limiter):
@@ -182,11 +200,14 @@ class TestRateLimitingLoad:
         memory_growth = final_memory - initial_memory
 
         # Memory growth should be reasonable (less than 50MB)
-        assert memory_growth < 50 * 1024 * 1024, f"Excessive memory growth: {memory_growth / 1024 / 1024:.1f} MB"
+        assert memory_growth < 50 * 1024 * 1024, (
+            f"Excessive memory growth: {memory_growth / 1024 / 1024:.1f} MB"
+        )
 
     @pytest.mark.asyncio
     async def test_recovery_after_circuit_breaker(self, rate_limiter):
         """Test recovery after circuit breaker opens"""
+
         # First, trip the circuit breaker
         async def failing_api_call():
             raise Exception("Service Down")
@@ -233,6 +254,7 @@ class TestRateLimitingLoad:
     @pytest.mark.benchmark
     def test_rate_limiter_latency_benchmark(self, benchmark, rate_limiter):
         """Benchmark rate limiter latency"""
+
         async def run_request():
             return await rate_limiter.execute(self._mock_api_call)
 

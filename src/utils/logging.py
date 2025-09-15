@@ -2,18 +2,14 @@
 Logging utilities for structured logging across the application.
 """
 
-import os
 import sys
 import logging
 from typing import Any, Dict
 import structlog
-from pythonjsonlogger import jsonlogger
 
 
 def setup_logging(
-    level: str = "INFO",
-    json_logs: bool = False,
-    correlation_id_processor: bool = True
+    level: str = "INFO", json_logs: bool = False, correlation_id_processor: bool = True
 ) -> structlog.BoundLogger:
     """
     Setup structured logging with proper configuration.
@@ -28,9 +24,7 @@ def setup_logging(
     """
     # Configure stdlib logging
     logging.basicConfig(
-        format="%(message)s",
-        stream=sys.stdout,
-        level=getattr(logging, level.upper())
+        format="%(message)s", stream=sys.stdout, level=getattr(logging, level.upper())
     )
 
     # Setup processors
@@ -63,13 +57,16 @@ def setup_logging(
     return structlog.get_logger()
 
 
-def add_correlation_id(logger: Any, name: str, event_dict: Dict[str, Any]) -> Dict[str, Any]:
+def add_correlation_id(
+    logger: Any, name: str, event_dict: Dict[str, Any]
+) -> Dict[str, Any]:
     """
     Add correlation ID to log events for tracing requests.
     """
     import uuid
-    if 'correlation_id' not in event_dict:
-        event_dict['correlation_id'] = str(uuid.uuid4())[:8]
+
+    if "correlation_id" not in event_dict:
+        event_dict["correlation_id"] = str(uuid.uuid4())[:8]
     return event_dict
 
 

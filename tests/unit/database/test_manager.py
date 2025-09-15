@@ -329,7 +329,16 @@ class TestDatabaseManager:
     @pytest.mark.asyncio
     async def test_get_user_trades(self, temp_db_manager):
         """Test getting user trades"""
-        # Log some trades first
+        # Create user first (required by foreign key constraint)
+        await temp_db_manager.create_user(
+            telegram_id=12345,
+            username="testuser",
+            wallet_address="0x1234567890abcdef1234567890abcdef12345678",
+            api_key="test_api_key",
+            secret_key="test_secret_key",
+        )
+
+        # Log some trades
         for i in range(3):
             await temp_db_manager.log_copy_trade(
                 user_id=12345,
@@ -341,7 +350,7 @@ class TestDatabaseManager:
                     "px": "50000",
                 },
                 executed_trade={"status": "success", "order_id": f"order_{i}"},
-                status="success",
+                status="filled",
             )
 
         trades = await temp_db_manager.get_user_trades(12345, limit=10)
@@ -352,20 +361,29 @@ class TestDatabaseManager:
     @pytest.mark.asyncio
     async def test_cleanup_old_trades(self, temp_db_manager):
         """Test cleanup of old trades"""
+        # Create user first (required by foreign key constraint)
+        await temp_db_manager.create_user(
+            telegram_id=12345,
+            username="testuser2",
+            wallet_address="0x1234567890abcdef1234567890abcdef12345679",
+            api_key="test_api_key2",
+            secret_key="test_secret_key2",
+        )
+
         # Log a trade
         await temp_db_manager.log_copy_trade(
             user_id=12345,
             leader_address="0xleaderaddress",
             original_trade={"coin": "BTC", "side": "B", "sz": "1.0", "px": "50000"},
             executed_trade={"status": "success", "order_id": "123"},
-            status="success",
+            status="filled",
         )
 
         # Clean up trades older than now (should delete the trade)
         cutoff_date = datetime.utcnow()
         result = await temp_db_manager.cleanup_old_trades(cutoff_date)
 
-        assert result is True
+        assert result == 1  # Should have deleted 1 trade
 
         # Verify trade was deleted
         trades = await temp_db_manager.get_user_trades(12345)

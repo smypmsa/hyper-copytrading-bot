@@ -1,11 +1,17 @@
 """
 Enhanced order executor with real Hyperliquid integration and rate limiting.
 """
+
 import asyncio
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
 from decimal import Decimal, ROUND_DOWN
 import structlog
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import (
+    retry,
+    stop_after_attempt,
+    wait_exponential,
+    retry_if_exception_type,
+)
 from .rate_limiter import RateLimiter
 from api.hyperliquid_client import TradingError
 
@@ -14,6 +20,7 @@ logger = structlog.get_logger()
 
 class OrderExecutionError(Exception):
     """Order execution specific error"""
+
     pass
 
 
@@ -24,7 +31,9 @@ class OrderExecutor:
 
     def __init__(self, hyperliquid_client, rate_limit_rps: float = 8):
         self.client = hyperliquid_client
-        self.rate_limiter = RateLimiter(requests_per_second=rate_limit_rps, burst_size=16)
+        self.rate_limiter = RateLimiter(
+            requests_per_second=rate_limit_rps, burst_size=16
+        )
         self.pending_orders = {}
         self.execution_stats = {
             "total_orders": 0,
@@ -32,13 +41,16 @@ class OrderExecutor:
             "failed_orders": 0,
             "average_latency_ms": 0,
             "rate_limited_requests": 0,
-            "api_errors": 0
+            "api_errors": 0,
         }
 
-    async def execute_copy_trade(self, original_trade: Dict[str, Any],
-                               copy_ratio: float,
-                               follower_address: str,
-                               risk_limits: Dict[str, Any] = None) -> Dict[str, Any]:
+    async def execute_copy_trade(
+        self,
+        original_trade: Dict[str, Any],
+        copy_ratio: float,
+        follower_address: str,
+        risk_limits: Dict[str, Any] = None,
+    ) -> Dict[str, Any]:
         """Execute a copy trade with optimized performance for <200ms target"""
         start_time = asyncio.get_event_loop().time()
 
@@ -50,25 +62,29 @@ class OrderExecutor:
             # Pre-compute values to avoid repeated calculations
             original_size = Decimal(str(original_trade["sz"]))
             copy_size = (original_size * Decimal(str(copy_ratio))).quantize(
-                Decimal('0.00001'), rounding=ROUND_DOWN
+                Decimal("0.00001"), rounding=ROUND_DOWN
             )
 
             # Early exit for small sizes
-            if copy_size < Decimal('0.001'):
-                execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+            if copy_size < Decimal("0.001"):
+                execution_time_ms = (
+                    asyncio.get_event_loop().time() - start_time
+                ) * 1000
                 return {
                     "status": "skipped",
                     "reason": "Order size too small after copy ratio application",
                     "calculated_size": str(copy_size),
                     "execution_time_ms": execution_time_ms,
-                    "original_trade": original_trade
+                    "original_trade": original_trade,
                 }
 
             # Concurrent risk checking and order preparation
             risk_check_task = None
             if risk_limits:
                 risk_check_task = asyncio.create_task(
-                    self._async_check_risk_limits(copy_size, original_trade, risk_limits)
+                    self._async_check_risk_limits(
+                        copy_size, original_trade, risk_limits
+                    )
                 )
 
             # Pre-build order request while risk check runs
@@ -78,33 +94,39 @@ class OrderExecutor:
                 "sz": str(copy_size),
                 "limit_px": original_trade.get("px", original_trade.get("limitPx")),
                 "order_type": {"limit": {"tif": "Gtc"}},
-                "reduce_only": False
+                "reduce_only": False,
             }
 
             # Wait for risk check if it was started
             if risk_check_task:
                 risk_check = await risk_check_task
                 if not risk_check["allowed"]:
-                    execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+                    execution_time_ms = (
+                        asyncio.get_event_loop().time() - start_time
+                    ) * 1000
                     return {
                         "status": "risk_rejected",
                         "reason": risk_check["reason"],
                         "calculated_size": str(copy_size),
                         "execution_time_ms": execution_time_ms,
-                        "original_trade": original_trade
+                        "original_trade": original_trade,
                     }
 
             # Optimized logging - defer to avoid blocking
-            asyncio.create_task(self._async_log_execution(
-                original_size, copy_size, copy_ratio, original_trade
-            ))
+            asyncio.create_task(
+                self._async_log_execution(
+                    original_size, copy_size, copy_ratio, original_trade
+                )
+            )
 
             # Fast rate limiting check - non-blocking when possible
             rate_limit_start = asyncio.get_event_loop().time()
             if not await self.rate_limiter.acquire(1):
                 # Only wait if we don't have tokens
                 await self.rate_limiter.wait_for_tokens(1)
-            rate_limit_time = (asyncio.get_event_loop().time() - rate_limit_start) * 1000
+            rate_limit_time = (
+                asyncio.get_event_loop().time() - rate_limit_start
+            ) * 1000
 
             # Execute order with optimized retry logic
             order_start = asyncio.get_event_loop().time()
@@ -113,9 +135,11 @@ class OrderExecutor:
 
             # Async order tracking (don't wait for it)
             if result.get("status") == "ok":
-                asyncio.create_task(self._async_track_order(
-                    result, original_trade, copy_size, follower_address, start_time
-                ))
+                asyncio.create_task(
+                    self._async_track_order(
+                        result, original_trade, copy_size, follower_address, start_time
+                    )
+                )
 
             # Update stats (async to avoid blocking)
             execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
@@ -129,7 +153,7 @@ class OrderExecutor:
                 "rate_limit_time_ms": rate_limit_time,
                 "order_time_ms": order_time,
                 "original_trade": original_trade,
-                "result": result
+                "result": result,
             }
 
         except TradingError as e:
@@ -137,41 +161,49 @@ class OrderExecutor:
             self._update_execution_stats(execution_time_ms, success=False)
             self.execution_stats["api_errors"] += 1
 
-            logger.error("Copy trade execution failed (API error)",
-                        error=str(e),
-                        correlation_id=getattr(e, 'correlation_id', None),
-                        original_trade=original_trade,
-                        copy_ratio=copy_ratio)
+            logger.error(
+                "Copy trade execution failed (API error)",
+                error=str(e),
+                correlation_id=getattr(e, "correlation_id", None),
+                original_trade=original_trade,
+                copy_ratio=copy_ratio,
+            )
 
             return {
                 "status": "api_error",
                 "error": str(e),
                 "error_type": "TradingError",
-                "correlation_id": getattr(e, 'correlation_id', None),
+                "correlation_id": getattr(e, "correlation_id", None),
                 "execution_time_ms": execution_time_ms,
-                "original_trade": original_trade
+                "original_trade": original_trade,
             }
 
         except Exception as e:
             execution_time_ms = (asyncio.get_event_loop().time() - start_time) * 1000
             self._update_execution_stats(execution_time_ms, success=False)
 
-            logger.error("Copy trade execution failed (system error)",
-                        error=str(e),
-                        error_type=type(e).__name__,
-                        original_trade=original_trade,
-                        copy_ratio=copy_ratio)
+            logger.error(
+                "Copy trade execution failed (system error)",
+                error=str(e),
+                error_type=type(e).__name__,
+                original_trade=original_trade,
+                copy_ratio=copy_ratio,
+            )
 
             return {
                 "status": "system_error",
                 "error": str(e),
                 "error_type": type(e).__name__,
                 "execution_time_ms": execution_time_ms,
-                "original_trade": original_trade
+                "original_trade": original_trade,
             }
 
-    def _check_risk_limits(self, copy_size: Decimal, original_trade: Dict[str, Any],
-                          risk_limits: Dict[str, Any]) -> Dict[str, Any]:
+    def _check_risk_limits(
+        self,
+        copy_size: Decimal,
+        original_trade: Dict[str, Any],
+        risk_limits: Dict[str, Any],
+    ) -> Dict[str, Any]:
         """Check if trade passes risk limits"""
 
         # Check maximum position size
@@ -179,7 +211,7 @@ class OrderExecutor:
         if copy_size > max_position_size:
             return {
                 "allowed": False,
-                "reason": f"Position size {copy_size} exceeds limit {max_position_size}"
+                "reason": f"Position size {copy_size} exceeds limit {max_position_size}",
             }
 
         # Check if asset is allowed (if whitelist provided)
@@ -187,7 +219,7 @@ class OrderExecutor:
         if allowed_assets and original_trade["coin"] not in allowed_assets:
             return {
                 "allowed": False,
-                "reason": f"Asset {original_trade['coin']} not in allowed list"
+                "reason": f"Asset {original_trade['coin']} not in allowed list",
             }
 
         # Check blacklisted assets
@@ -195,7 +227,7 @@ class OrderExecutor:
         if original_trade["coin"] in blacklisted_assets:
             return {
                 "allowed": False,
-                "reason": f"Asset {original_trade['coin']} is blacklisted"
+                "reason": f"Asset {original_trade['coin']} is blacklisted",
             }
 
         return {"allowed": True, "reason": "All risk checks passed"}
@@ -220,13 +252,15 @@ class OrderExecutor:
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=8),
-        retry=retry_if_exception_type((ConnectionError, TimeoutError, TradingError))
+        retry=retry_if_exception_type((ConnectionError, TimeoutError, TradingError)),
     )
-    async def _execute_order_with_retry(self, order_request: Dict[str, Any]) -> Dict[str, Any]:
+    async def _execute_order_with_retry(
+        self, order_request: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """Execute order with automatic retry on transient failures"""
 
         # Additional rate limiting before each retry
-        if hasattr(self, '_retry_attempt'):
+        if hasattr(self, "_retry_attempt"):
             self._retry_attempt += 1
             await self.rate_limiter.wait_for_tokens(1)
         else:
@@ -238,21 +272,27 @@ class OrderExecutor:
             if result.get("status") == "ok":
                 return result
             else:
-                error_msg = result.get("response", "Unknown error") if result else "No response"
+                error_msg = (
+                    result.get("response", "Unknown error") if result else "No response"
+                )
                 raise TradingError(f"Order failed: {error_msg}")
 
         except Exception as e:
-            logger.warning("Order execution attempt failed",
-                          attempt=getattr(self, '_retry_attempt', 1),
-                          error=str(e))
+            logger.warning(
+                "Order execution attempt failed",
+                attempt=getattr(self, "_retry_attempt", 1),
+                error=str(e),
+            )
             raise
 
         finally:
             # Reset attempt counter on success
-            if hasattr(self, '_retry_attempt'):
-                delattr(self, '_retry_attempt')
+            if hasattr(self, "_retry_attempt"):
+                delattr(self, "_retry_attempt")
 
-    async def _execute_order_with_fast_retry(self, order_request: Dict[str, Any]) -> Dict[str, Any]:
+    async def _execute_order_with_fast_retry(
+        self, order_request: Dict[str, Any]
+    ) -> Dict[str, Any]:
         """Optimized order execution with faster retry logic"""
         max_attempts = 2  # Reduced from 3 for speed
         attempt = 0
@@ -261,31 +301,39 @@ class OrderExecutor:
             try:
                 result = await asyncio.wait_for(
                     self.client.place_order(order_request),
-                    timeout=5.0  # 5 second timeout per attempt
+                    timeout=5.0,  # 5 second timeout per attempt
                 )
 
                 if result.get("status") == "ok":
                     return result
                 else:
-                    error_msg = result.get("response", "Unknown error") if result else "No response"
+                    error_msg = (
+                        result.get("response", "Unknown error")
+                        if result
+                        else "No response"
+                    )
                     if attempt == max_attempts - 1:  # Last attempt
                         raise TradingError(f"Order failed: {error_msg}")
 
             except asyncio.TimeoutError:
                 if attempt == max_attempts - 1:
                     raise TradingError("Order execution timeout")
-            except Exception as e:
+            except Exception:
                 if attempt == max_attempts - 1:
                     raise
 
             attempt += 1
             # Fast exponential backoff (shorter delays)
-            await asyncio.sleep(0.1 * (2 ** attempt))
+            await asyncio.sleep(0.1 * (2**attempt))
 
         raise TradingError("Order execution failed after retries")
 
-    async def _async_check_risk_limits(self, copy_size: Decimal, original_trade: Dict[str, Any],
-                                     risk_limits: Dict[str, Any]) -> Dict[str, Any]:
+    async def _async_check_risk_limits(
+        self,
+        copy_size: Decimal,
+        original_trade: Dict[str, Any],
+        risk_limits: Dict[str, Any],
+    ) -> Dict[str, Any]:
         """Async version of risk limit checking"""
         # Run in executor to avoid blocking
         loop = asyncio.get_event_loop()
@@ -293,18 +341,31 @@ class OrderExecutor:
             None, self._check_risk_limits, copy_size, original_trade, risk_limits
         )
 
-    async def _async_log_execution(self, original_size: Decimal, copy_size: Decimal,
-                                 copy_ratio: float, original_trade: Dict[str, Any]):
+    async def _async_log_execution(
+        self,
+        original_size: Decimal,
+        copy_size: Decimal,
+        copy_ratio: float,
+        original_trade: Dict[str, Any],
+    ):
         """Async logging to avoid blocking main execution"""
-        logger.info("Executing copy trade",
-                   original_size=str(original_size),
-                   copy_size=str(copy_size),
-                   copy_ratio=copy_ratio,
-                   coin=original_trade["coin"],
-                   side=original_trade["side"])
+        logger.info(
+            "Executing copy trade",
+            original_size=str(original_size),
+            copy_size=str(copy_size),
+            copy_ratio=copy_ratio,
+            coin=original_trade["coin"],
+            side=original_trade["side"],
+        )
 
-    async def _async_track_order(self, result: Dict[str, Any], original_trade: Dict[str, Any],
-                               copy_size: Decimal, follower_address: str, start_time: float):
+    async def _async_track_order(
+        self,
+        result: Dict[str, Any],
+        original_trade: Dict[str, Any],
+        copy_size: Decimal,
+        follower_address: str,
+        start_time: float,
+    ):
         """Async order tracking"""
         try:
             order_data = result.get("response", {}).get("data", {})
@@ -319,7 +380,7 @@ class OrderExecutor:
                         "size": str(copy_size),
                         "side": original_trade["side"],
                         "follower_address": follower_address,
-                        "created_at": start_time
+                        "created_at": start_time,
                     }
         except Exception as e:
             logger.warning("Failed to track order", error=str(e))
@@ -369,7 +430,7 @@ class OrderExecutor:
             return {
                 "cancelled_count": cancelled_count,
                 "total_orders": len(open_orders),
-                "errors": errors
+                "errors": errors,
             }
 
         except Exception as e:
@@ -380,7 +441,7 @@ class OrderExecutor:
         """Get current pending orders"""
         return {
             "count": len(self.pending_orders),
-            "orders": list(self.pending_orders.values())
+            "orders": list(self.pending_orders.values()),
         }
 
     def _update_execution_stats(self, execution_time_ms: float, success: bool):
@@ -397,8 +458,8 @@ class OrderExecutor:
         total_orders = self.execution_stats["total_orders"]
 
         self.execution_stats["average_latency_ms"] = (
-            (current_avg * (total_orders - 1) + execution_time_ms) / total_orders
-        )
+            current_avg * (total_orders - 1) + execution_time_ms
+        ) / total_orders
 
     def get_execution_stats(self) -> Dict[str, Any]:
         """Get execution performance statistics"""
@@ -414,8 +475,9 @@ class OrderExecutor:
 
         return stats
 
-    async def batch_execute_trades(self, trades: List[Dict[str, Any]],
-                                  max_concurrent: int = 3) -> List[Dict[str, Any]]:
+    async def batch_execute_trades(
+        self, trades: List[Dict[str, Any]], max_concurrent: int = 3
+    ) -> List[Dict[str, Any]]:
         """Execute multiple copy trades with concurrency control"""
 
         # Create semaphore to limit concurrent executions
@@ -427,7 +489,7 @@ class OrderExecutor:
                     trade_data["original_trade"],
                     trade_data["copy_ratio"],
                     trade_data["follower_address"],
-                    trade_data.get("risk_limits")
+                    trade_data.get("risk_limits"),
                 )
 
         # Create tasks
@@ -443,18 +505,22 @@ class OrderExecutor:
         processed_results = []
         for i, result in enumerate(results):
             if isinstance(result, Exception):
-                processed_results.append({
-                    "status": "exception",
-                    "error": str(result),
-                    "error_type": type(result).__name__,
-                    "trade_index": i
-                })
+                processed_results.append(
+                    {
+                        "status": "exception",
+                        "error": str(result),
+                        "error_type": type(result).__name__,
+                        "trade_index": i,
+                    }
+                )
             else:
                 processed_results.append(result)
 
         return processed_results
 
-    async def get_order_status(self, order_id: int, user_address: str) -> Dict[str, Any]:
+    async def get_order_status(
+        self, order_id: int, user_address: str
+    ) -> Dict[str, Any]:
         """Get status of a specific order"""
         try:
             # Wait for rate limit
@@ -465,32 +531,52 @@ class OrderExecutor:
 
             for order in open_orders:
                 if order["oid"] == order_id:
-                    return {
-                        "status": "open",
-                        "order": order
-                    }
+                    return {"status": "open", "order": order}
 
             # If not in open orders, get fills to see if it was executed
             fills = await self.client.get_fills(user_address)
 
             for fill in fills:
                 if fill.get("oid") == order_id:
-                    return {
-                        "status": "filled",
-                        "fill": fill
-                    }
+                    return {"status": "filled", "fill": fill}
 
             return {
                 "status": "unknown",
-                "message": "Order not found in open orders or recent fills"
+                "message": "Order not found in open orders or recent fills",
             }
 
         except Exception as e:
             logger.error("Failed to get order status", order_id=order_id, error=str(e))
-            return {
-                "status": "error",
-                "error": str(e)
-            }
+            return {"status": "error", "error": str(e)}
+
+    def _validate_trade(self, trade_data: Dict[str, Any], risk_limits: Dict[str, Any]) -> Tuple[bool, str]:
+        """Validate trade against risk limits"""
+        try:
+            # Check if asset is allowed
+            coin = trade_data.get("coin")
+            allowed_assets = risk_limits.get("allowed_assets", [])
+            if allowed_assets and coin not in allowed_assets:
+                return False, f"Asset {coin} not in allowed assets: {allowed_assets}"
+
+            # Check position size limit
+            size = float(trade_data.get("sz", 0))
+            max_position_size = float(risk_limits.get("max_position_size", float('inf')))
+            if size > max_position_size:
+                return False, f"Position size {size} exceeds limit {max_position_size}"
+
+            # Check minimum size
+            if size <= 0:
+                return False, f"Invalid position size: {size}"
+
+            # Check price validity
+            price = float(trade_data.get("px", 0))
+            if price <= 0:
+                return False, f"Invalid price: {price}"
+
+            return True, ""
+
+        except (ValueError, TypeError) as e:
+            return False, f"Validation error: {str(e)}"
 
     async def performance_benchmark(self, iterations: int = 100) -> Dict[str, Any]:
         """Run performance benchmark to test execution speed"""
@@ -502,7 +588,7 @@ class OrderExecutor:
             "side": "B",
             "sz": "0.1",
             "px": "50000",
-            "timestamp": "2025-09-15T10:00:00Z"
+            "timestamp": "2025-09-15T10:00:00Z",
         }
 
         # Mock client for benchmarking
@@ -510,7 +596,7 @@ class OrderExecutor:
         mock_client = AsyncMock()
         mock_client.place_order.return_value = {
             "status": "ok",
-            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}}
+            "response": {"data": {"statuses": [{"resting": {"oid": 12345}}]}},
         }
         self.client = mock_client
 
@@ -524,14 +610,16 @@ class OrderExecutor:
                 result = await self.execute_copy_trade(
                     original_trade=mock_trade,
                     copy_ratio=0.5,
-                    follower_address="0x123456789abcdef"
+                    follower_address="0x123456789abcdef",
                 )
 
                 iter_time = (asyncio.get_event_loop().time() - iter_start) * 1000
                 execution_times.append(iter_time)
 
                 if result.get("status") != "success":
-                    logger.warning("Benchmark iteration failed", iteration=i, result=result)
+                    logger.warning(
+                        "Benchmark iteration failed", iteration=i, result=result
+                    )
 
             total_time = (asyncio.get_event_loop().time() - start_time) * 1000
 
@@ -561,7 +649,7 @@ class OrderExecutor:
                 "under_200ms_count": under_200ms,
                 "under_200ms_rate": success_rate,
                 "target_met": p95 < 200,  # 95% under 200ms target
-                "execution_times": execution_times[:10]  # First 10 for inspection
+                "execution_times": execution_times[:10],  # First 10 for inspection
             }
 
         finally:

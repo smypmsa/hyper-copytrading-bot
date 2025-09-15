@@ -1,11 +1,11 @@
 """
 Main copy trading engine that orchestrates all components.
 """
+
 import asyncio
-from typing import Dict, List, Any, Optional, Set
+from typing import Dict, List, Any, Set
 from datetime import datetime, timedelta
 import structlog
-from decimal import Decimal
 
 from ..database.manager import DatabaseManager
 from ..api.hyperliquid_client import HyperliquidClient
@@ -19,10 +19,9 @@ from ..monitoring.health_monitor import (
     check_database_connection,
     check_hyperliquid_api,
     check_websocket_connection,
-    check_order_executor_health
+    check_order_executor_health,
 )
 from .optimized_clients import create_optimized_clients
-from .cache_manager import CacheManager
 from .performance_optimizer import PerformanceTracker, BatchProcessor
 
 logger = structlog.get_logger()
@@ -38,26 +37,31 @@ class CopyTradingEngine:
         self.running = False
 
         # Initialize base components
-        base_db_manager = DatabaseManager(config.get('database_path', 'copytrading.db'))
+        base_db_manager = DatabaseManager(config.get("database_path", "copytrading.db"))
         base_hyperliquid_client = HyperliquidClient(
-            api_key=config.get('hyperliquid_api_key'),
-            private_key=config.get('hyperliquid_private_key', config.get('hyperliquid_secret_key')),
-            testnet=config.get('testnet', True)
+            api_key=config.get("hyperliquid_api_key"),
+            private_key=config.get(
+                "hyperliquid_private_key", config.get("hyperliquid_secret_key")
+            ),
+            testnet=config.get("testnet", True),
         )
         base_order_executor = OrderExecutor(
-            base_hyperliquid_client,
-            rate_limit_rps=config.get('rate_limit_rps', 8)
+            base_hyperliquid_client, rate_limit_rps=config.get("rate_limit_rps", 8)
         )
 
         # Create optimized clients with shared caching
         self._optimization_task = None
-        self._base_components = (base_db_manager, base_hyperliquid_client, base_order_executor)
+        self._base_components = (
+            base_db_manager,
+            base_hyperliquid_client,
+            base_order_executor,
+        )
         self.ws_manager = WebSocketManager(
-            config.get('websocket_url', 'wss://api.hyperliquid-testnet.xyz/ws')
+            config.get("websocket_url", "wss://api.hyperliquid-testnet.xyz/ws")
         )
 
         # Telegram bot (will be initialized later)
-        self.telegram_token = config.get('telegram_bot_token')
+        self.telegram_token = config.get("telegram_bot_token")
         self.telegram_bot = None
 
         # Active leaders being monitored
@@ -65,11 +69,11 @@ class CopyTradingEngine:
 
         # Performance tracking
         self.stats = {
-            'trades_processed': 0,
-            'trades_executed': 0,
-            'trades_failed': 0,
-            'last_trade_time': None,
-            'uptime_start': datetime.utcnow()
+            "trades_processed": 0,
+            "trades_executed": 0,
+            "trades_failed": 0,
+            "last_trade_time": None,
+            "uptime_start": datetime.utcnow(),
         }
 
         # Initialize performance optimization components
@@ -129,8 +133,12 @@ class CopyTradingEngine:
         base_db, base_client, base_executor = self._base_components
 
         # Create optimized clients with shared cache
-        self.db_manager, self.hyperliquid_client, self.order_executor, self.cache_manager = \
-            await create_optimized_clients(base_db, base_client, base_executor)
+        (
+            self.db_manager,
+            self.hyperliquid_client,
+            self.order_executor,
+            self.cache_manager,
+        ) = await create_optimized_clients(base_db, base_client, base_executor)
 
         logger.info("Optimized clients initialized with caching enabled")
 
@@ -142,7 +150,7 @@ class CopyTradingEngine:
 
         logger.info("Starting copy trading engine")
         self.running = True
-        self.stats['uptime_start'] = datetime.utcnow()
+        self.stats["uptime_start"] = datetime.utcnow()
 
         try:
             # Start WebSocket connection
@@ -158,7 +166,7 @@ class CopyTradingEngine:
                 asyncio.create_task(self._cleanup_loop()),
                 asyncio.create_task(self._stats_update_loop()),
                 asyncio.create_task(self.health_monitor.start()),
-                asyncio.create_task(self.metrics_collector.start())
+                asyncio.create_task(self.metrics_collector.start()),
             ]
 
             # Start Telegram bot if configured
@@ -200,25 +208,29 @@ class CopyTradingEngine:
 
         logger.info("Copy trading engine stopped")
 
-    async def add_leader(self, leader_address: str, user_id: int) -> bool:
+    async def add_leader(self, leader_address: str, user_id: int, copy_ratio: float = 0.1) -> bool:
         """Add a leader to monitor for a specific user"""
         try:
             # Add to database
-            success = await self.db_manager.add_leader_subscription(user_id, leader_address)
+            success = await self.db_manager.add_leader_subscription(
+                user_id, leader_address, copy_ratio
+            )
 
             if success:
                 # Subscribe to WebSocket events for this leader
                 await self.ws_manager.subscribe_to_leader(leader_address)
                 self.active_leaders.add(leader_address)
 
-                logger.info("Leader added", leader=leader_address[:8] + "...", user_id=user_id)
+                logger.info(
+                    "Leader added", leader=leader_address[:8] + "...", user_id=user_id
+                )
 
                 # Notify via Telegram if available
                 if self.telegram_bot:
                     await self.telegram_bot.send_message(
                         user_id,
                         f"✅ Now monitoring leader: {leader_address[:8]}...\n"
-                        f"You'll receive copy trades based on your settings."
+                        f"You'll receive copy trades based on your settings.",
                     )
 
                 return True
@@ -228,8 +240,7 @@ class CopyTradingEngine:
 
             if self.telegram_bot:
                 await self.telegram_bot.send_message(
-                    user_id,
-                    f"❌ Failed to add leader: {str(e)}"
+                    user_id, f"❌ Failed to add leader: {str(e)}"
                 )
 
         return False
@@ -238,23 +249,29 @@ class CopyTradingEngine:
         """Remove a leader subscription for a specific user"""
         try:
             # Remove from database
-            success = await self.db_manager.remove_leader_subscription(user_id, leader_address)
+            success = await self.db_manager.remove_leader_subscription(
+                user_id, leader_address
+            )
 
             if success:
                 # Check if any other users are still following this leader
-                remaining_followers = await self.db_manager.get_leader_followers(leader_address)
+                remaining_followers = await self.db_manager.get_leader_followers(
+                    leader_address
+                )
 
                 if not remaining_followers:
                     # No one else following, unsubscribe from WebSocket
                     await self.ws_manager.unsubscribe_from_leader(leader_address)
                     self.active_leaders.discard(leader_address)
 
-                logger.info("Leader removed", leader=leader_address[:8] + "...", user_id=user_id)
+                logger.info(
+                    "Leader removed", leader=leader_address[:8] + "...", user_id=user_id
+                )
 
                 if self.telegram_bot:
                     await self.telegram_bot.send_message(
                         user_id,
-                        f"✅ Stopped monitoring leader: {leader_address[:8]}..."
+                        f"✅ Stopped monitoring leader: {leader_address[:8]}...",
                     )
 
                 return True
@@ -264,51 +281,58 @@ class CopyTradingEngine:
 
             if self.telegram_bot:
                 await self.telegram_bot.send_message(
-                    user_id,
-                    f"❌ Failed to remove leader: {str(e)}"
+                    user_id, f"❌ Failed to remove leader: {str(e)}"
                 )
 
         return False
 
     async def process_leader_trade(self, trade_event: Dict[str, Any]):
         """Process a trade event from a monitored leader"""
-        async with MetricsTimer(self.metrics_collector, 'trade_processing'):
+        async with MetricsTimer(self.metrics_collector, "trade_processing"):
             try:
-                self.stats['trades_processed'] += 1
-                self.stats['last_trade_time'] = datetime.utcnow()
+                self.stats["trades_processed"] += 1
+                self.stats["last_trade_time"] = datetime.utcnow()
 
                 # Record metrics
-                self.metrics_collector.record_counter('trades_processed_total')
-                self.metrics_collector.record_gauge('last_trade_timestamp', datetime.utcnow().timestamp())
+                self.metrics_collector.record_counter("trades_processed_total")
+                self.metrics_collector.record_gauge(
+                    "last_trade_timestamp", datetime.utcnow().timestamp()
+                )
 
                 # Extract trade information
-                leader_address = trade_event.get('user', trade_event.get('data', {}).get('user'))
+                leader_address = trade_event.get(
+                    "user", trade_event.get("data", {}).get("user")
+                )
                 if not leader_address or leader_address not in self.active_leaders:
                     return
 
                 # Get trade details
-                trade_data = trade_event.get('data', {})
+                trade_data = trade_event.get("data", {})
                 if not trade_data:
                     logger.warning("No trade data in event", event=trade_event)
                     return
 
                 # Extract fills (actual trades)
-                fills = trade_data.get('fills', [])
+                fills = trade_data.get("fills", [])
                 if not fills:
                     return
 
-                logger.info("Processing leader trade",
-                           leader=leader_address[:8] + "...",
-                           fills_count=len(fills))
+                logger.info(
+                    "Processing leader trade",
+                    leader=leader_address[:8] + "...",
+                    fills_count=len(fills),
+                )
 
                 # Process each fill
                 for fill in fills:
                     await self._process_single_fill(leader_address, fill)
 
             except Exception as e:
-                logger.error("Failed to process leader trade", error=str(e), event=trade_event)
-                self.stats['trades_failed'] += 1
-                self.metrics_collector.record_counter('trades_failed_total')
+                logger.error(
+                    "Failed to process leader trade", error=str(e), event=trade_event
+                )
+                self.stats["trades_failed"] += 1
+                self.metrics_collector.record_counter("trades_failed_total")
 
     async def _process_single_fill(self, leader_address: str, fill: Dict[str, Any]):
         """Process a single fill from a leader"""
@@ -321,46 +345,50 @@ class CopyTradingEngine:
 
             # Prepare original trade data
             original_trade = {
-                'coin': fill.get('coin'),
-                'side': fill.get('dir'),  # 'B' for buy, 'S' for sell
-                'sz': fill.get('sz'),
-                'px': fill.get('px'),
-                'timestamp': fill.get('time', datetime.utcnow().isoformat())
+                "coin": fill.get("coin"),
+                "side": fill.get("dir"),  # 'B' for buy, 'S' for sell
+                "sz": fill.get("sz"),
+                "px": fill.get("px"),
+                "timestamp": fill.get("time", datetime.utcnow().isoformat()),
             }
 
-            logger.info("Executing copy trades",
-                       original_trade=original_trade,
-                       followers_count=len(followers))
+            logger.info(
+                "Executing copy trades",
+                original_trade=original_trade,
+                followers_count=len(followers),
+            )
 
             # Prepare batch execution
             batch_trades = []
 
             for follower in followers:
-                user_id = follower['user_id']
-                copy_ratio = follower.get('copy_ratio', 0.1)
+                user_id = follower["user_id"]
+                copy_ratio = follower.get("copy_ratio", 0.1)
 
                 # Get user's risk settings
                 risk_limits = await self._get_user_risk_limits(user_id)
 
                 # Get user's wallet address
                 user_data = await self.db_manager.get_user_by_telegram_id(user_id)
-                if not user_data or not user_data.get('wallet_address'):
+                if not user_data or not user_data.get("wallet_address"):
                     logger.warning("User missing wallet address", user_id=user_id)
                     continue
 
-                batch_trades.append({
-                    'original_trade': original_trade,
-                    'copy_ratio': copy_ratio,
-                    'follower_address': user_data['wallet_address'],
-                    'risk_limits': risk_limits,
-                    'user_id': user_id
-                })
+                batch_trades.append(
+                    {
+                        "original_trade": original_trade,
+                        "copy_ratio": copy_ratio,
+                        "follower_address": user_data["wallet_address"],
+                        "risk_limits": risk_limits,
+                        "user_id": user_id,
+                    }
+                )
 
             # Execute all copy trades in parallel
             if batch_trades:
                 results = await self.order_executor.batch_execute_trades(
                     batch_trades,
-                    max_concurrent=self.config.get('max_concurrent_trades', 5)
+                    max_concurrent=self.config.get("max_concurrent_trades", 5),
                 )
 
                 # Process results and send notifications
@@ -369,24 +397,25 @@ class CopyTradingEngine:
         except Exception as e:
             logger.error("Failed to process single fill", error=str(e), fill=fill)
 
-    async def _process_execution_results(self, results: List[Dict[str, Any]],
-                                       batch_trades: List[Dict[str, Any]]):
+    async def _process_execution_results(
+        self, results: List[Dict[str, Any]], batch_trades: List[Dict[str, Any]]
+    ):
         """Process execution results and send notifications"""
         successful_trades = 0
 
         for i, (result, trade_info) in enumerate(zip(results, batch_trades)):
-            user_id = trade_info.get('user_id')
+            user_id = trade_info.get("user_id")
 
-            if result.get('status') == 'success':
+            if result.get("status") == "success":
                 successful_trades += 1
 
                 # Log successful trade
                 await self.db_manager.log_copy_trade(
                     user_id=user_id,
-                    leader_address=trade_info['original_trade'].get('user', ''),
-                    original_trade=trade_info['original_trade'],
+                    leader_address=trade_info["original_trade"].get("user", ""),
+                    original_trade=trade_info["original_trade"],
                     executed_trade=result,
-                    status='success'
+                    status="filled",
                 )
 
                 # Send success notification
@@ -397,27 +426,34 @@ class CopyTradingEngine:
                 # Log failed trade
                 await self.db_manager.log_copy_trade(
                     user_id=user_id,
-                    leader_address=trade_info['original_trade'].get('user', ''),
-                    original_trade=trade_info['original_trade'],
+                    leader_address=trade_info["original_trade"].get("user", ""),
+                    original_trade=trade_info["original_trade"],
                     executed_trade=result,
-                    status='failed'
+                    status="failed",
                 )
 
                 # Send failure notification if critical
-                if result.get('status') in ['api_error', 'system_error'] and self.telegram_bot:
+                if (
+                    result.get("status") in ["api_error", "system_error"]
+                    and self.telegram_bot
+                ):
                     await self._send_failure_notification(user_id, trade_info, result)
 
         # Update engine stats
-        self.stats['trades_executed'] += successful_trades
-        self.stats['trades_failed'] += len(results) - successful_trades
+        self.stats["trades_executed"] += successful_trades
+        self.stats["trades_failed"] += len(results) - successful_trades
 
-        logger.info("Batch execution completed",
-                   successful=successful_trades,
-                   total=len(results))
+        logger.info(
+            "Batch execution completed",
+            successful=successful_trades,
+            total=len(results),
+        )
 
-    async def _send_success_notification(self, user_id: int, trade_info: Dict, result: Dict):
+    async def _send_success_notification(
+        self, user_id: int, trade_info: Dict, result: Dict
+    ):
         """Send successful trade notification"""
-        original = trade_info['original_trade']
+        original = trade_info["original_trade"]
 
         message = (
             f"✅ Copy Trade Executed\n\n"
@@ -425,16 +461,18 @@ class CopyTradingEngine:
             f"Side: {'BUY' if original['side'] == 'B' else 'SELL'}\n"
             f"Size: {result['executed_size']}\n"
             f"Price: ${original['px']}\n"
-            f"Copy Ratio: {trade_info['copy_ratio']*100:.1f}%\n"
+            f"Copy Ratio: {trade_info['copy_ratio'] * 100:.1f}%\n"
             f"Execution Time: {result['execution_time_ms']:.0f}ms\n"
             f"Order ID: {result.get('order_id', 'N/A')}"
         )
 
         await self.telegram_bot.send_message(user_id, message)
 
-    async def _send_failure_notification(self, user_id: int, trade_info: Dict, result: Dict):
+    async def _send_failure_notification(
+        self, user_id: int, trade_info: Dict, result: Dict
+    ):
         """Send trade failure notification for critical errors"""
-        original = trade_info['original_trade']
+        original = trade_info["original_trade"]
 
         message = (
             f"⚠️ Copy Trade Failed\n\n"
@@ -452,9 +490,9 @@ class CopyTradingEngine:
         # This would typically come from user settings in the database
         # For now, return default risk limits
         return {
-            'max_position_size': '10.0',
-            'allowed_assets': ['BTC', 'ETH', 'SOL', 'ARB', 'DOGE'],
-            'blacklisted_assets': []
+            "max_position_size": "10.0",
+            "allowed_assets": ["BTC", "ETH", "SOL", "ARB", "DOGE"],
+            "blacklisted_assets": [],
         }
 
     async def _load_active_leaders(self):
@@ -474,8 +512,8 @@ class CopyTradingEngine:
     def _setup_event_handlers(self):
         """Setup WebSocket event handlers"""
         # Register handler for fill events (when leaders make trades)
-        self.ws_manager.register_event_handler('fill', self.process_leader_trade)
-        self.ws_manager.register_event_handler('userEvent', self.process_leader_trade)
+        self.ws_manager.register_event_handler("fill", self.process_leader_trade)
+        self.ws_manager.register_event_handler("userEvent", self.process_leader_trade)
 
         logger.info("WebSocket event handlers registered")
 
@@ -487,7 +525,7 @@ class CopyTradingEngine:
 
                 # Check WebSocket connection health
                 ws_status = self.ws_manager.get_subscription_status()
-                if not ws_status['connected'] and ws_status['running']:
+                if not ws_status["connected"] and ws_status["running"]:
                     logger.warning("WebSocket disconnected, attempting reconnect")
 
                 # Check if we have any active subscriptions
@@ -517,43 +555,49 @@ class CopyTradingEngine:
                 await asyncio.sleep(300)  # Update every 5 minutes
 
                 # Log current stats
-                uptime = datetime.utcnow() - self.stats['uptime_start']
+                uptime = datetime.utcnow() - self.stats["uptime_start"]
 
-                logger.info("Engine stats",
-                           trades_processed=self.stats['trades_processed'],
-                           trades_executed=self.stats['trades_executed'],
-                           trades_failed=self.stats['trades_failed'],
-                           success_rate=self._calculate_success_rate(),
-                           uptime_hours=uptime.total_seconds() / 3600,
-                           active_leaders=len(self.active_leaders))
+                logger.info(
+                    "Engine stats",
+                    trades_processed=self.stats["trades_processed"],
+                    trades_executed=self.stats["trades_executed"],
+                    trades_failed=self.stats["trades_failed"],
+                    success_rate=self._calculate_success_rate(),
+                    uptime_hours=uptime.total_seconds() / 3600,
+                    active_leaders=len(self.active_leaders),
+                )
 
             except Exception as e:
                 logger.error("Error in stats update loop", error=str(e))
 
     def _calculate_success_rate(self) -> float:
         """Calculate current success rate"""
-        total = self.stats['trades_executed'] + self.stats['trades_failed']
+        total = self.stats["trades_executed"] + self.stats["trades_failed"]
         if total == 0:
             return 0.0
-        return self.stats['trades_executed'] / total
+        return self.stats["trades_executed"] / total
 
     def get_engine_status(self) -> Dict[str, Any]:
         """Get current engine status"""
-        uptime = datetime.utcnow() - self.stats['uptime_start']
+        uptime = datetime.utcnow() - self.stats["uptime_start"]
 
         return {
-            'running': self.running,
-            'uptime_seconds': uptime.total_seconds(),
-            'active_leaders': len(self.active_leaders),
-            'trades_processed': self.stats['trades_processed'],
-            'trades_executed': self.stats['trades_executed'],
-            'trades_failed': self.stats['trades_failed'],
-            'success_rate': self._calculate_success_rate(),
-            'last_trade_time': self.stats['last_trade_time'].isoformat() if self.stats['last_trade_time'] else None,
-            'websocket_status': self.ws_manager.get_subscription_status(),
-            'order_executor_stats': self.order_executor.get_execution_stats(),
-            'health_monitor_status': self.health_monitor.get_health_status(),
-            'metrics_summary': self.metrics_collector.get_all_metrics_summary()
+            "running": self.running,
+            "uptime_seconds": uptime.total_seconds(),
+            "active_leaders": len(self.active_leaders),
+            "trades_processed": self.stats["trades_processed"],
+            "trades_executed": self.stats["trades_executed"],
+            "trades_failed": self.stats["trades_failed"],
+            "success_rate": self._calculate_success_rate(),
+            "last_trade_time": (
+                self.stats["last_trade_time"].isoformat()
+                if self.stats["last_trade_time"]
+                else None
+            ),
+            "websocket_status": self.ws_manager.get_subscription_status(),
+            "order_executor_stats": self.order_executor.get_execution_stats(),
+            "health_monitor_status": self.health_monitor.get_health_status(),
+            "metrics_summary": self.metrics_collector.get_all_metrics_summary(),
         }
 
     def _setup_health_checks(self):
@@ -563,7 +607,7 @@ class CopyTradingEngine:
             name="database_connection",
             check_function=lambda: check_database_connection(self.db_manager),
             interval_seconds=60,
-            max_failures=3
+            max_failures=3,
         )
         self.health_monitor.add_health_check(db_check)
 
@@ -572,7 +616,7 @@ class CopyTradingEngine:
             name="hyperliquid_api",
             check_function=lambda: check_hyperliquid_api(self.hyperliquid_client),
             interval_seconds=120,
-            max_failures=5
+            max_failures=5,
         )
         self.health_monitor.add_health_check(api_check)
 
@@ -581,7 +625,7 @@ class CopyTradingEngine:
             name="websocket_connection",
             check_function=lambda: check_websocket_connection(self.ws_manager),
             interval_seconds=90,
-            max_failures=3
+            max_failures=3,
         )
         self.health_monitor.add_health_check(ws_check)
 
@@ -590,7 +634,7 @@ class CopyTradingEngine:
             name="order_executor",
             check_function=lambda: check_order_executor_health(self.order_executor),
             interval_seconds=300,
-            max_failures=2
+            max_failures=2,
         )
         self.health_monitor.add_health_check(executor_check)
 
@@ -599,7 +643,7 @@ class CopyTradingEngine:
     async def _start_monitoring(self):
         """Start monitoring components"""
         # Record initial metrics
-        self.metrics_collector.record_gauge('engine_started', 1)
-        self.metrics_collector.record_counter('engine_starts', 1)
+        self.metrics_collector.record_gauge("engine_started", 1)
+        self.metrics_collector.record_counter("engine_starts", 1)
 
         logger.info("Monitoring components started")

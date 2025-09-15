@@ -4,10 +4,13 @@ Fixed unit tests for WebSocketManager that match the actual implementation.
 
 import pytest
 import asyncio
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, patch
 from datetime import datetime
 
-from src.trading.websocket_manager import WebSocketManager, WebSocketError, WebSocketConnectionError
+from src.trading.websocket_manager import (
+    WebSocketManager,
+    WebSocketError,
+)
 
 
 class TestWebSocketManagerFixed:
@@ -39,9 +42,9 @@ class TestWebSocketManagerFixed:
         """Test successful WebSocket connection"""
         mock_websocket = AsyncMock()
 
-        with patch('websockets.connect', return_value=mock_websocket) as mock_connect:
-            with patch.object(ws_manager, '_test_dns_resolution', return_value=None):
-                with patch('asyncio.create_task'):  # Prevent actual task creation
+        with patch("websockets.connect", return_value=mock_websocket) as mock_connect:
+            with patch.object(ws_manager, "_test_dns_resolution", return_value=None):
+                with patch("asyncio.create_task"):  # Prevent actual task creation
                     await ws_manager.connect()
 
                     assert ws_manager.connection == mock_websocket
@@ -52,8 +55,8 @@ class TestWebSocketManagerFixed:
     @pytest.mark.asyncio
     async def test_connect_timeout(self, ws_manager):
         """Test connection timeout"""
-        with patch('websockets.connect', side_effect=asyncio.TimeoutError()):
-            with patch.object(ws_manager, '_test_dns_resolution', return_value=None):
+        with patch("websockets.connect", side_effect=asyncio.TimeoutError()):
+            with patch.object(ws_manager, "_test_dns_resolution", return_value=None):
                 with pytest.raises(Exception):  # Should raise WebSocketTimeoutError
                     await ws_manager.connect()
 
@@ -61,8 +64,9 @@ class TestWebSocketManagerFixed:
     async def test_connect_dns_failure(self, ws_manager):
         """Test DNS resolution failure"""
         import socket
-        with patch('websockets.connect', side_effect=socket.gaierror("DNS failed")):
-            with patch.object(ws_manager, '_test_dns_resolution', return_value=None):
+
+        with patch("websockets.connect", side_effect=socket.gaierror("DNS failed")):
+            with patch.object(ws_manager, "_test_dns_resolution", return_value=None):
                 with pytest.raises(Exception):  # Should raise WebSocketConnectionError
                     await ws_manager.connect()
 
@@ -96,7 +100,9 @@ class TestWebSocketManagerFixed:
 
         result = await ws_manager.is_connected()
         # The actual implementation checks connection and running state
-        assert result is True or result is False  # Accept either as implementation may vary
+        assert (
+            result is True or result is False
+        )  # Accept either as implementation may vary
 
     @pytest.mark.asyncio
     async def test_is_connected_false(self, ws_manager):
@@ -109,7 +115,7 @@ class TestWebSocketManagerFixed:
         """Test subscribing to user fills"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(ws_manager, '_send_subscription') as mock_send:
+        with patch.object(ws_manager, "_send_subscription") as mock_send:
             await ws_manager.subscribe_to_fills(user_address)
 
             # Should create subscription
@@ -122,7 +128,7 @@ class TestWebSocketManagerFixed:
         """Test subscribing to user events"""
         user_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(ws_manager, '_send_subscription') as mock_send:
+        with patch.object(ws_manager, "_send_subscription") as mock_send:
             await ws_manager.subscribe_to_user_events(user_address)
 
             # Should create subscription
@@ -135,7 +141,7 @@ class TestWebSocketManagerFixed:
         """Test subscribing to trade events"""
         coin = "BTC"
 
-        with patch.object(ws_manager, '_send_subscription') as mock_send:
+        with patch.object(ws_manager, "_send_subscription") as mock_send:
             await ws_manager.subscribe_to_trades(coin)
 
             # Should create subscription
@@ -148,8 +154,8 @@ class TestWebSocketManagerFixed:
         """Test subscribing to leader account"""
         leader_address = "0x1234567890abcdef1234567890abcdef12345678"
 
-        with patch.object(ws_manager, 'subscribe_to_fills') as mock_fills:
-            with patch.object(ws_manager, 'subscribe_to_user_events') as mock_events:
+        with patch.object(ws_manager, "subscribe_to_fills") as mock_fills:
+            with patch.object(ws_manager, "subscribe_to_user_events") as mock_events:
                 await ws_manager.subscribe_to_leader(leader_address)
 
                 mock_fills.assert_called_once_with(leader_address)
@@ -165,7 +171,7 @@ class TestWebSocketManagerFixed:
         ws_manager.subscriptions[f"userEvents:{leader_address}"] = {"test": "data"}
         ws_manager.subscriptions["other:subscription"] = {"test": "data"}
 
-        with patch.object(ws_manager, '_send_message') as mock_send:
+        with patch.object(ws_manager, "_send_message") as mock_send:
             await ws_manager.unsubscribe_from_leader(leader_address)
 
             # Should remove leader subscriptions but keep others
@@ -175,6 +181,7 @@ class TestWebSocketManagerFixed:
 
     def test_register_event_handler(self, ws_manager):
         """Test registering event handler"""
+
         def test_handler(event):
             pass
 
@@ -185,6 +192,7 @@ class TestWebSocketManagerFixed:
 
     def test_register_multiple_handlers_same_event(self, ws_manager):
         """Test registering multiple handlers for same event"""
+
         def handler1(event):
             pass
 
@@ -213,7 +221,7 @@ class TestWebSocketManagerFixed:
         """Test starting monitoring when not connected with fallback"""
         ws_manager.running = False
 
-        with patch.object(ws_manager, 'connect') as mock_connect:
+        with patch.object(ws_manager, "connect") as mock_connect:
             await ws_manager.start_monitoring(fallback_mode=True)
             mock_connect.assert_called_once()
 
@@ -240,9 +248,7 @@ class TestWebSocketManagerFixed:
 
         message = {
             "channel": "user",
-            "data": {
-                "fills": [{"coin": "BTC", "side": "B", "sz": "0.1"}]
-            }
+            "data": {"fills": [{"coin": "BTC", "side": "B", "sz": "0.1"}]},
         }
 
         await ws_manager._handle_message(message)
@@ -256,9 +262,7 @@ class TestWebSocketManagerFixed:
         """Test message handling with no registered handler"""
         message = {
             "channel": "user",
-            "data": {
-                "fills": [{"coin": "BTC", "side": "B", "sz": "0.1"}]
-            }
+            "data": {"fills": [{"coin": "BTC", "side": "B", "sz": "0.1"}]},
         }
 
         # Should not raise error even without handlers
@@ -319,8 +323,8 @@ class TestWebSocketManagerFixed:
     @pytest.mark.asyncio
     async def test_dns_resolution_success(self, ws_manager):
         """Test DNS resolution success"""
-        import socket
-        with patch('socket.getaddrinfo', return_value=[('fake', 'result')]):
+
+        with patch("socket.getaddrinfo", return_value=[("fake", "result")]):
             # Should not raise exception
             await ws_manager._test_dns_resolution()
 
@@ -328,7 +332,8 @@ class TestWebSocketManagerFixed:
     async def test_dns_resolution_failure(self, ws_manager):
         """Test DNS resolution failure"""
         import socket
-        with patch('socket.getaddrinfo', side_effect=socket.gaierror("DNS failed")):
+
+        with patch("socket.getaddrinfo", side_effect=socket.gaierror("DNS failed")):
             with pytest.raises(Exception):
                 await ws_manager._test_dns_resolution()
 
@@ -339,7 +344,7 @@ class TestWebSocketManagerFixed:
         ws_manager.last_heartbeat = datetime.utcnow()
 
         # Mock the heartbeat monitor loop to prevent infinite running
-        with patch('asyncio.sleep', side_effect=asyncio.CancelledError()):
+        with patch("asyncio.sleep", side_effect=asyncio.CancelledError()):
             with pytest.raises(asyncio.CancelledError):
                 await ws_manager._heartbeat_monitor()
 
@@ -350,7 +355,7 @@ class TestWebSocketManagerFixed:
         ws_manager.subscriptions["test1"] = {"subscription": {"method": "subscribe"}}
         ws_manager.subscriptions["test2"] = {"subscription": {"method": "subscribe"}}
 
-        with patch.object(ws_manager, '_send_subscription') as mock_send:
+        with patch.object(ws_manager, "_send_subscription") as mock_send:
             await ws_manager._resubscribe_all()
 
             # Should attempt to resubscribe to all subscriptions

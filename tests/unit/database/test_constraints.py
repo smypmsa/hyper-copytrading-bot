@@ -1,16 +1,17 @@
 """
 Tests for database constraint validation and error handling.
 """
+
 import pytest
-import asyncio
 import tempfile
 import os
 from unittest.mock import AsyncMock
 
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
-from database.manager import DatabaseManager, ConstraintViolationError, DatabaseError
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from database.manager import DatabaseManager, ConstraintViolationError
 
 
 class TestDatabaseConstraints:
@@ -19,7 +20,7 @@ class TestDatabaseConstraints:
     @pytest.fixture
     async def db_manager(self):
         """Create test database manager"""
-        with tempfile.NamedTemporaryFile(delete=False, suffix='.db') as tf:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as tf:
             db_path = tf.name
 
         # Mock encryption manager to avoid key requirements
@@ -27,7 +28,7 @@ class TestDatabaseConstraints:
         db.encryption_manager = AsyncMock()
         db.encryption_manager.encrypt_api_key.return_value = {
             "encrypted_key": "test_encrypted",
-            "salt": "test_salt"
+            "salt": "test_salt",
         }
 
         await db.initialize()
@@ -48,13 +49,13 @@ class TestDatabaseConstraints:
         # Valid copy ratio should work
         result = await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (1, "test", "0x123")
+            (1, "test", "0x123"),
         )
         assert result[0]["affected_rows"] == 1
 
         result = await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
         assert result[0]["affected_rows"] == 1
 
@@ -93,22 +94,26 @@ class TestDatabaseConstraints:
         # Setup user and leader
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (1, "test", "0x123")
+            (1, "test", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         # Valid trade sides
         try:
-            trade_id = await db_manager.record_trade(1, "0x456", "BTC", "B", "1.0", "50000")
+            trade_id = await db_manager.record_trade(
+                1, "0x456", "BTC", "B", "1.0", "50000"
+            )
             assert trade_id > 0
         except Exception as e:
             pytest.fail(f"Valid trade side 'B' should not fail: {e}")
 
         try:
-            trade_id = await db_manager.record_trade(1, "0x456", "ETH", "A", "1.0", "3000")
+            trade_id = await db_manager.record_trade(
+                1, "0x456", "ETH", "A", "1.0", "3000"
+            )
             assert trade_id > 0
         except Exception as e:
             pytest.fail(f"Valid trade side 'A' should not fail: {e}")
@@ -127,18 +132,18 @@ class TestDatabaseConstraints:
         # Setup user and leader
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (1, "test", "0x123")
+            (1, "test", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         # Create a trade first
         trade_id = await db_manager.record_trade(1, "0x456", "BTC", "B", "1.0", "50000")
 
         # Valid statuses
-        valid_statuses = ['pending', 'filled', 'cancelled', 'failed']
+        valid_statuses = ["pending", "filled", "cancelled", "failed"]
         for status in valid_statuses:
             try:
                 result = await db_manager.update_trade_status(trade_id, status)
@@ -159,17 +164,16 @@ class TestDatabaseConstraints:
         # Setup user
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (1, "test", "0x123")
+            (1, "test", "0x123"),
         )
 
         # Insert user settings first
         await db_manager.execute_query(
-            "INSERT INTO user_settings (telegram_id) VALUES (?)",
-            (1,)
+            "INSERT INTO user_settings (telegram_id) VALUES (?)", (1,)
         )
 
         # Valid risk levels
-        valid_levels = ['low', 'medium', 'high']
+        valid_levels = ["low", "medium", "high"]
         for level in valid_levels:
             try:
                 result = await db_manager.update_user_settings(1, {"risk_level": level})
@@ -207,18 +211,18 @@ class TestDatabaseConstraints:
         # Setup basic data
         await db_manager.execute_query(
             "INSERT INTO users (telegram_id, username, wallet_address) VALUES (?, ?, ?)",
-            (1, "test", "0x123")
+            (1, "test", "0x123"),
         )
         await db_manager.execute_query(
             "INSERT INTO leaders (address, name) VALUES (?, ?)",
-            ("0x456", "test_leader")
+            ("0x456", "test_leader"),
         )
 
         # Test direct constraint violation in SQL
         with pytest.raises(ConstraintViolationError) as exc_info:
             await db_manager.execute_query(
                 "INSERT INTO subscriptions (telegram_id, leader_address, copy_ratio) VALUES (?, ?, ?)",
-                (1, "0x456", 2.0)  # Invalid copy ratio
+                (1, "0x456", 2.0),  # Invalid copy ratio
             )
 
         assert exc_info.value.constraint_type == "CHECK_CONSTRAINT"
@@ -226,14 +230,14 @@ class TestDatabaseConstraints:
         # Test unique constraint violation
         await db_manager.execute_query(
             "INSERT INTO subscriptions (telegram_id, leader_address, copy_ratio) VALUES (?, ?, ?)",
-            (1, "0x456", 0.5)
+            (1, "0x456", 0.5),
         )
 
         # Try to insert duplicate
         with pytest.raises(ConstraintViolationError) as exc_info:
             await db_manager.execute_query(
                 "INSERT INTO subscriptions (telegram_id, leader_address, copy_ratio) VALUES (?, ?, ?)",
-                (1, "0x456", 0.3)  # Same user-leader combination
+                (1, "0x456", 0.3),  # Same user-leader combination
             )
 
         assert exc_info.value.constraint_type == "UNIQUE_CONSTRAINT"
@@ -245,7 +249,7 @@ class TestDatabaseConstraints:
         with pytest.raises(ConstraintViolationError) as exc_info:
             await db_manager.execute_query(
                 "INSERT INTO subscriptions (telegram_id, leader_address, copy_ratio) VALUES (?, ?, ?)",
-                (999, "0x456", 0.5)  # Non-existent user
+                (999, "0x456", 0.5),  # Non-existent user
             )
 
         assert exc_info.value.constraint_type == "FOREIGN_KEY_CONSTRAINT"

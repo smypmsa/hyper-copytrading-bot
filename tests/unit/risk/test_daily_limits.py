@@ -4,8 +4,8 @@ Tests for daily trading limits functionality - a critical missing feature from t
 
 import pytest
 from decimal import Decimal
-from datetime import datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from datetime import datetime
+from unittest.mock import patch
 
 from src.risk.engine import RiskEngine, DailyStats
 
@@ -28,20 +28,20 @@ class TestDailyLimitsTracking:
         assert isinstance(stats, DailyStats)
         assert stats.telegram_id == telegram_id
         assert stats.total_trades == 0
-        assert stats.total_volume == Decimal('0')
-        assert stats.total_pnl == Decimal('0')
+        assert stats.total_volume == Decimal("0")
+        assert stats.total_pnl == Decimal("0")
 
     @pytest.mark.asyncio
     async def test_daily_trade_limit_enforcement(self, risk_engine):
         """Test daily trade limit enforcement"""
         # Mock database to return user at daily limit
-        with patch.object(risk_engine, '_get_daily_stats') as mock_stats:
+        with patch.object(risk_engine, "_get_daily_stats") as mock_stats:
             mock_stats.return_value = DailyStats(
                 telegram_id=12345,
                 date=datetime.utcnow().date(),
                 total_trades=50,  # At default limit
-                total_volume=Decimal('1000'),
-                total_pnl=Decimal('10')
+                total_volume=Decimal("1000"),
+                total_pnl=Decimal("10"),
             )
 
             trade = {
@@ -49,7 +49,7 @@ class TestDailyLimitsTracking:
                 "symbol": "BTC",
                 "side": "B",
                 "size": "0.001",
-                "price": "50000.0"
+                "price": "50000.0",
             }
 
             result = await risk_engine.validate_trade(trade)
@@ -62,13 +62,13 @@ class TestDailyLimitsTracking:
     async def test_daily_loss_limit_enforcement(self, risk_engine):
         """Test daily loss limit enforcement"""
         # Mock database to return user with excessive daily loss
-        with patch.object(risk_engine, '_get_daily_stats') as mock_stats:
+        with patch.object(risk_engine, "_get_daily_stats") as mock_stats:
             mock_stats.return_value = DailyStats(
                 telegram_id=12345,
                 date=datetime.utcnow().date(),
                 total_trades=10,
-                total_volume=Decimal('5000'),
-                total_pnl=Decimal('-150')  # Exceeds default daily loss limit of 100
+                total_volume=Decimal("5000"),
+                total_pnl=Decimal("-150"),  # Exceeds default daily loss limit of 100
             )
 
             trade = {
@@ -76,7 +76,7 @@ class TestDailyLimitsTracking:
                 "symbol": "BTC",
                 "side": "B",
                 "size": "0.001",
-                "price": "50000.0"
+                "price": "50000.0",
             }
 
             result = await risk_engine.validate_trade(trade)
@@ -90,12 +90,7 @@ class TestDailyLimitsTracking:
         """Test daily stats update functionality"""
         # Test the update_daily_stats method exists and works
         telegram_id = 12345
-        trade_data = {
-            "symbol": "BTC",
-            "size": "1.0",
-            "price": "50000.0",
-            "side": "B"
-        }
+        trade_data = {"symbol": "BTC", "size": "1.0", "price": "50000.0", "side": "B"}
 
         # This should work without raising errors
         await risk_engine.update_daily_stats(telegram_id, trade_data)
@@ -124,7 +119,7 @@ class TestDailyLimitsTracking:
             "symbol": "BTC",
             "side": "B",
             "size": "10.0",  # Large position
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
@@ -142,14 +137,14 @@ class TestDailyLimitsTracking:
             "symbol": "BTC",
             "side": "B",
             "size": "1000.0",  # Exactly at default max_position_size
-            "price": "1.0"  # Low price to avoid portfolio exposure limits
+            "price": "1.0",  # Low price to avoid portfolio exposure limits
         }
 
         result = await risk_engine.validate_trade(trade_at_limit)
 
         # Should validate the structure even if rejected
-        assert hasattr(result, 'valid')
-        assert hasattr(result, 'reason')
+        assert hasattr(result, "valid")
+        assert hasattr(result, "reason")
 
     @pytest.mark.asyncio
     async def test_leverage_limits_validation(self, risk_engine):
@@ -160,13 +155,13 @@ class TestDailyLimitsTracking:
             "symbol": "BTC",
             "side": "B",
             "size": "0.001",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(trade)
 
         # Should have leverage validation logic
-        assert hasattr(result, 'risk_score')
+        assert hasattr(result, "risk_score")
         assert isinstance(result.risk_score, (int, float))
 
     @pytest.mark.asyncio
@@ -178,7 +173,7 @@ class TestDailyLimitsTracking:
             "symbol": "BTC",
             "side": "B",
             "size": "0.0001",
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(small_trade)
@@ -196,7 +191,7 @@ class TestDailyLimitsTracking:
             "symbol": "BTC",
             "side": "B",
             "size": "2000.0",  # Way over limits
-            "price": "50000.0"
+            "price": "50000.0",
         }
 
         result = await risk_engine.validate_trade(oversized_trade)

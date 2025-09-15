@@ -1,9 +1,10 @@
 """
 Database migrations system for schema updates.
 """
+
 import aiosqlite
 import asyncio
-from typing import Dict, List, Any
+from typing import List
 from datetime import datetime
 import structlog
 
@@ -52,13 +53,19 @@ class MigrationManager:
         )
         await connection.commit()
 
-    async def get_applied_migrations(self, connection: aiosqlite.Connection) -> List[str]:
+    async def get_applied_migrations(
+        self, connection: aiosqlite.Connection
+    ) -> List[str]:
         """Get list of applied migration versions"""
-        cursor = await connection.execute("SELECT version FROM schema_migrations ORDER BY version")
+        cursor = await connection.execute(
+            "SELECT version FROM schema_migrations ORDER BY version"
+        )
         rows = await cursor.fetchall()
         return [row[0] for row in rows]
 
-    async def apply_migration(self, connection: aiosqlite.Connection, migration: Migration):
+    async def apply_migration(
+        self, connection: aiosqlite.Connection, migration: Migration
+    ):
         """Apply a single migration"""
         try:
             # Apply migration
@@ -67,11 +74,15 @@ class MigrationManager:
             # Record migration as applied
             await connection.execute(
                 "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
-                (migration.version, migration.description, datetime.utcnow())
+                (migration.version, migration.description, datetime.utcnow()),
             )
 
             await connection.commit()
-            logger.info("Migration applied", version=migration.version, description=migration.description)
+            logger.info(
+                "Migration applied",
+                version=migration.version,
+                description=migration.description,
+            )
 
         except Exception as e:
             await connection.rollback()
@@ -127,12 +138,17 @@ class AddEncryptionSaltMigration(Migration):
     """Add encryption salt column to users table"""
 
     def __init__(self):
-        super().__init__("002_add_encryption_salt", "Add encryption salt column for enhanced security")
+        super().__init__(
+            "002_add_encryption_salt",
+            "Add encryption salt column for enhanced security",
+        )
 
     async def up(self, connection: aiosqlite.Connection):
         """Add salt column"""
         try:
-            await connection.execute("ALTER TABLE users ADD COLUMN encryption_salt TEXT")
+            await connection.execute(
+                "ALTER TABLE users ADD COLUMN encryption_salt TEXT"
+            )
         except Exception:
             # Column might already exist
             pass

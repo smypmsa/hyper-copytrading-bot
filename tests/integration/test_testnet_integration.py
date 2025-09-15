@@ -244,14 +244,14 @@ class TestTestnetIntegration:
             leader_address=leader_address,
             original_trade=original_trade,
             executed_trade=executed_trade,
-            status="success",
+            status="filled",
         )
         assert result is True
 
         # Test getting user trades
         trades = await database_manager.get_user_trades(12345, limit=10)
         assert len(trades) == 1
-        assert trades[0]["status"] == "success"
+        assert trades[0]["status"] == "filled"
 
     @pytest.mark.asyncio
     @pytest.mark.integration
@@ -263,7 +263,7 @@ class TestTestnetIntegration:
         valid_trade = {"coin": "BTC", "side": "B", "sz": "0.01", "px": "45000.0"}
 
         result = await risk_engine.validate_trade(valid_trade)
-        assert result["valid"] is True
+        assert result.valid is True
 
         # Test position tracking
         user_id = "test_user_123"
