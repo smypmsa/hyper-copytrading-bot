@@ -11,6 +11,16 @@ from enum import Enum
 import structlog
 from dataclasses import dataclass
 
+# Import rate limit error for specific handling
+try:
+    from ..api import RateLimitError
+except ImportError:
+    # Define a placeholder if import fails
+    class RateLimitError(Exception):
+        def __init__(self, message: str, retry_after: int = None):
+            super().__init__(message)
+            self.retry_after = retry_after
+
 logger = structlog.get_logger()
 
 
@@ -95,6 +105,10 @@ class ExponentialBackoff:
 
     def should_retry(self, exception: Exception) -> bool:
         """Determine if the exception is retryable"""
+        # Rate limit errors are always retryable
+        if isinstance(exception, RateLimitError):
+            return True
+
         # Add logic here to determine which exceptions should trigger retry
         # For now, consider most exceptions as retryable except for auth errors
         exception_str = str(exception).lower()
@@ -330,6 +344,40 @@ class AdvancedRateLimiter:
                 self._stats["successful_requests"] += 1
                 backoff.reset()
                 return result
+
+            except RateLimitError as e:
+                self._stats["failed_requests"] += 1
+                self._stats["rate_limited_requests"] += 1
+
+                if not enable_retries:
+                    logger.error("Rate limit error without retry enabled", error=str(e))
+                    raise e
+
+                # Handle rate limit with server-specified retry_after
+                if e.retry_after:
+                    retry_delay = min(e.retry_after, 60)  # Cap at 60 seconds
+                    logger.warning(
+                        "Rate limited, using server retry_after",
+                        attempt=backoff.attempt,
+                        retry_after=retry_delay,
+                        error=str(e),
+                    )
+                    await asyncio.sleep(retry_delay)
+                else:
+                    # Use exponential backoff if no retry_after
+                    if not await backoff.wait():
+                        logger.error(
+                            "Rate limit retries exhausted",
+                            max_retries=self.backoff_strategy.max_retries,
+                            error=str(e),
+                        )
+                        raise e
+
+                    logger.warning(
+                        "Rate limited, using exponential backoff",
+                        attempt=backoff.attempt,
+                        error=str(e),
+                    )
 
             except Exception as e:
                 self._stats["failed_requests"] += 1

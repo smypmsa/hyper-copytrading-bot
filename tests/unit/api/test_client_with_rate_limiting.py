@@ -9,9 +9,10 @@ import asyncio
 from unittest.mock import patch
 
 # Add src to path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
+src_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "src")
+sys.path.insert(0, src_path)
 
-from api.hyperliquid_client import HyperliquidClient
+from src.api.hyperliquid_client import HyperliquidClient
 from tests.utils.api_test_helpers import with_api_rate_limiting, APITestSession
 
 

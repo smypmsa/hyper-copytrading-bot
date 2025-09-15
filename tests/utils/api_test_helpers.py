@@ -10,6 +10,19 @@ from functools import wraps
 import structlog
 from hyperliquid.utils.error import ClientError
 
+# Try to import our custom RateLimitError
+try:
+    import sys
+    import os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'src'))
+    from src.api import RateLimitError
+except ImportError:
+    # Fallback if import fails
+    class RateLimitError(Exception):
+        def __init__(self, message: str, retry_after: int = None):
+            super().__init__(message)
+            self.retry_after = retry_after
+
 logger = structlog.get_logger()
 
 
@@ -20,9 +33,9 @@ class RateLimitHandler:
 
     def __init__(
         self,
-        max_retries: int = 3,
-        base_delay: float = 1.0,
-        max_delay: float = 30.0,
+        max_retries: int = 5,  # Increased from 3
+        base_delay: float = 2.0,  # Increased from 1.0
+        max_delay: float = 60.0,  # Increased from 30.0
         jitter: bool = True,
     ):
         self.max_retries = max_retries
@@ -75,7 +88,9 @@ class RateLimitHandler:
 
                 # Check if it's a 429 rate limit error
                 # ClientError has status_code as first argument
-                if hasattr(e, "status_code") and e.status_code == 429:
+                status_code = e.status_code if hasattr(e, "status_code") else (e.args[0] if e.args else None)
+
+                if status_code == 429:
                     if attempt < self.max_retries:
                         delay = self.calculate_delay(attempt)
 
@@ -85,7 +100,7 @@ class RateLimitHandler:
                         )
 
                         logger.warning(
-                            "Rate limit hit, retrying",
+                            "Rate limit hit (ClientError), retrying",
                             test_name=test_name,
                             attempt=attempt + 1,
                             delay_seconds=delay,
@@ -105,6 +120,41 @@ class RateLimitHandler:
                 # Re-raise non-429 errors immediately
                 raise e
 
+            except RateLimitError as e:
+                last_exception = e
+
+                if attempt < self.max_retries:
+                    # Use server-provided retry_after if available
+                    if hasattr(e, 'retry_after') and e.retry_after:
+                        delay = min(e.retry_after, self.max_delay)
+                    else:
+                        delay = self.calculate_delay(attempt)
+
+                    # Track retry statistics
+                    self.retry_counts[test_name] = (
+                        self.retry_counts.get(test_name, 0) + 1
+                    )
+
+                    logger.warning(
+                        "Rate limit hit (RateLimitError), retrying",
+                        test_name=test_name,
+                        attempt=attempt + 1,
+                        delay_seconds=delay,
+                        retry_after=getattr(e, 'retry_after', None),
+                        total_retries=self.retry_counts[test_name],
+                    )
+
+                    await asyncio.sleep(delay)
+                    continue
+                else:
+                    logger.error(
+                        "Rate limit exceeded max retries (RateLimitError)",
+                        test_name=test_name,
+                        total_attempts=attempt + 1,
+                        total_retries=self.retry_counts.get(test_name, 0),
+                    )
+                    raise e
+
             except Exception as e:
                 # Re-raise non-ClientError exceptions immediately
                 last_exception = e
@@ -123,7 +173,7 @@ class RateLimitHandler:
 
 
 def with_rate_limit_retry(
-    max_retries: int = 3, base_delay: float = 1.0, max_delay: float = 30.0
+    max_retries: int = 5, base_delay: float = 2.0, max_delay: float = 60.0  # Increased defaults
 ):
     """
     Decorator for test methods that automatically handles 429 rate limiting.
@@ -160,7 +210,7 @@ def with_api_rate_limiting(func):
     """
     Simple decorator that adds standard rate limit handling to API test methods.
     """
-    return with_rate_limit_retry(max_retries=3, base_delay=1.0, max_delay=30.0)(func)
+    return with_rate_limit_retry(max_retries=5, base_delay=2.0, max_delay=60.0)(func)  # Increased defaults
 
 
 class APITestSession:
@@ -168,7 +218,7 @@ class APITestSession:
     Test session manager that handles rate limiting across multiple tests.
     """
 
-    def __init__(self, global_delay: float = 0.5):
+    def __init__(self, global_delay: float = 2.0):  # Increased from 0.5
         self.global_delay = global_delay
         self.last_call_time = 0
         self.handler = RateLimitHandler()

@@ -13,7 +13,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 from .rate_limiter import RateLimiter
-from ..api import TradingError
+from ..api import TradingError, RateLimitError
 
 logger = structlog.get_logger()
 
@@ -250,9 +250,9 @@ class OrderExecutor:
         return None
 
     @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=2, max=8),
-        retry=retry_if_exception_type((ConnectionError, TimeoutError, TradingError)),
+        stop=stop_after_attempt(5),  # More retries for rate limit errors
+        wait=wait_exponential(multiplier=1, min=2, max=30),  # Longer max wait
+        retry=retry_if_exception_type((ConnectionError, TimeoutError, TradingError, RateLimitError)),
     )
     async def _execute_order_with_retry(
         self, order_request: Dict[str, Any]
@@ -277,11 +277,27 @@ class OrderExecutor:
                 )
                 raise TradingError(f"Order failed: {error_msg}")
 
+        except RateLimitError as e:
+            # Handle rate limit errors with specific backoff
+            attempt = getattr(self, "_retry_attempt", 1)
+            logger.warning(
+                "Rate limit hit during order execution",
+                attempt=attempt,
+                retry_after=e.retry_after,
+                error=str(e),
+            )
+
+            # If server provided retry_after, respect it
+            if e.retry_after and attempt < 5:  # Max 5 retries
+                await asyncio.sleep(min(e.retry_after, 60))  # Cap at 60 seconds
+
+            raise
         except Exception as e:
             logger.warning(
                 "Order execution attempt failed",
                 attempt=getattr(self, "_retry_attempt", 1),
                 error=str(e),
+                error_type=type(e).__name__,
             )
             raise
 
@@ -293,8 +309,8 @@ class OrderExecutor:
     async def _execute_order_with_fast_retry(
         self, order_request: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Optimized order execution with faster retry logic"""
-        max_attempts = 2  # Reduced from 3 for speed
+        """Optimized order execution with faster retry logic and 429 handling"""
+        max_attempts = 3  # Increased for rate limit retries
         attempt = 0
 
         while attempt < max_attempts:
@@ -315,6 +331,21 @@ class OrderExecutor:
                     if attempt == max_attempts - 1:  # Last attempt
                         raise TradingError(f"Order failed: {error_msg}")
 
+            except RateLimitError as e:
+                logger.warning(
+                    "Rate limit hit during fast retry",
+                    attempt=attempt + 1,
+                    retry_after=e.retry_after,
+                )
+                if attempt == max_attempts - 1:
+                    raise
+
+                # Use server retry_after or exponential backoff
+                if e.retry_after:
+                    await asyncio.sleep(min(e.retry_after, 30))  # Cap at 30s for fast retry
+                else:
+                    await asyncio.sleep(1.0 * (2**attempt))  # Exponential backoff
+
             except asyncio.TimeoutError:
                 if attempt == max_attempts - 1:
                     raise TradingError("Order execution timeout")
@@ -323,8 +354,9 @@ class OrderExecutor:
                     raise
 
             attempt += 1
-            # Fast exponential backoff (shorter delays)
-            await asyncio.sleep(0.1 * (2**attempt))
+            # Fast exponential backoff for non-rate-limit errors
+            if attempt < max_attempts:
+                await asyncio.sleep(0.1 * (2**attempt))
 
         raise TradingError("Order execution failed after retries")
 

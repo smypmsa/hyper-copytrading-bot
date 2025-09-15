@@ -10,6 +10,7 @@ import structlog
 from hyperliquid.info import Info
 from hyperliquid.exchange import Exchange
 from hyperliquid.utils import constants
+from hyperliquid.utils.error import ClientError
 from eth_account import Account
 
 # Import rate limiter components
@@ -46,6 +47,14 @@ class TradingError(Exception):
         super().__init__(f"{message} [ID: {self.correlation_id}]")
 
 
+class RateLimitError(TradingError):
+    """Rate limit error for 429 responses"""
+
+    def __init__(self, message: str = "Rate limit exceeded", retry_after: int = None, correlation_id: str = None):
+        super().__init__(message, correlation_id)
+        self.retry_after = retry_after  # Seconds to wait if provided by server
+
+
 class ValidationError(TradingError):
     """Validation error for invalid inputs"""
 
@@ -80,16 +89,16 @@ class HyperliquidClient:
         if enable_rate_limiting:
             self.rate_limiter = AdvancedRateLimiter(
                 rate_config=RateLimitConfig(
-                    requests_per_second=8.0,  # Conservative rate limit
-                    burst_size=15,
+                    requests_per_second=4.0,  # More conservative for heavily rate-limited testnet
+                    burst_size=8,
                     window_size=60.0,
                 ),
                 backoff_strategy=BackoffStrategy(
-                    initial_delay=1.0,
-                    max_delay=30.0,
+                    initial_delay=2.0,  # Increased from 1.0
+                    max_delay=60.0,  # Increased from 30.0
                     multiplier=2.0,
                     jitter=True,
-                    max_retries=3,
+                    max_retries=5,  # Increased from 3
                 ),
                 circuit_config=CircuitBreakerConfig(
                     failure_threshold=5, success_threshold=3, timeout=60.0
@@ -98,8 +107,12 @@ class HyperliquidClient:
         else:
             self.rate_limiter = None
 
-        # Initialize SDK components
-        self.info = Info(base_url=self.base_url, skip_ws=True)
+        # Initialize SDK components with error handling
+        try:
+            self.info = Info(base_url=self.base_url, skip_ws=True)
+        except ClientError as e:
+            # Handle rate limits during initialization
+            self._handle_client_error(e)
 
         # Only initialize exchange if we have private key
         self.exchange = None
@@ -116,6 +129,9 @@ class HyperliquidClient:
                     testnet=testnet,
                     address=self.wallet.address,
                 )
+            except ClientError as e:
+                # Handle rate limits during exchange initialization
+                self._handle_client_error(e)
             except Exception as e:
                 logger.error("Failed to initialize exchange client", error=str(e))
                 self.exchange = None
@@ -134,6 +150,22 @@ class HyperliquidClient:
                 async with session.post(url, json=data) as response:
                     if response.status == 200:
                         return await response.json()
+                    elif response.status == 429:
+                        # Handle rate limit specifically
+                        error_text = await response.text()
+                        retry_after = response.headers.get("Retry-After")
+                        retry_after_int = int(retry_after) if retry_after and retry_after.isdigit() else None
+
+                        logger.warning(
+                            "Rate limit exceeded",
+                            status=response.status,
+                            retry_after=retry_after_int,
+                            error_text=error_text
+                        )
+                        raise RateLimitError(
+                            f"Rate limit exceeded: {error_text}",
+                            retry_after=retry_after_int
+                        )
                     else:
                         error_text = await response.text()
                         raise TradingError(f"HTTP {response.status}: {error_text}")
@@ -183,6 +215,31 @@ class HyperliquidClient:
         except ValueError:
             return False
 
+    def _handle_client_error(self, e: ClientError) -> None:
+        """Convert ClientError to appropriate error types"""
+        # ClientError has status_code as first argument in hyperliquid SDK
+        status_code = e.status_code if hasattr(e, 'status_code') else e.args[0] if e.args else None
+
+        if status_code == 429:
+            # Extract retry_after if available from headers
+            retry_after = None
+            if len(e.args) >= 5 and isinstance(e.args[4], dict):
+                headers = e.args[4]
+                retry_after_header = headers.get('Retry-After')
+                if retry_after_header and str(retry_after_header).isdigit():
+                    retry_after = int(retry_after_header)
+
+            logger.warning(
+                "Rate limit from Hyperliquid SDK",
+                status_code=status_code,
+                retry_after=retry_after,
+                error=str(e)
+            )
+            raise RateLimitError(f"Rate limit exceeded: {str(e)}", retry_after=retry_after)
+        else:
+            # Re-raise as TradingError for other status codes
+            raise TradingError(f"API error: {str(e)}")
+
     async def get_user_state(self, user_address: str) -> Dict[str, Any]:
         """Get user account state from Hyperliquid"""
         # Validate address format first
@@ -224,6 +281,9 @@ class HyperliquidClient:
                 logger.info("User state retrieved", address=user_address[:8] + "...")
                 return user_state
 
+            except ClientError as e:
+                # Handle Hyperliquid SDK errors (including 429)
+                self._handle_client_error(e)
             except ValidationError:
                 # Re-raise validation errors
                 raise
@@ -272,6 +332,9 @@ class HyperliquidClient:
                 )
                 return open_orders or []
 
+            except ClientError as e:
+                # Handle Hyperliquid SDK errors (including 429)
+                self._handle_client_error(e)
             except ValidationError:
                 raise
             except json.JSONDecodeError as e:
@@ -612,6 +675,9 @@ class HyperliquidClient:
                 else:
                     meta = _api_call()
                 return meta
+            except ClientError as e:
+                # Handle Hyperliquid SDK errors (including 429)
+                self._handle_client_error(e)
             except Exception as sdk_error:
                 logger.error("Failed to get meta info", error=str(sdk_error))
                 raise TradingError(f"Failed to get meta info: {str(sdk_error)}")
