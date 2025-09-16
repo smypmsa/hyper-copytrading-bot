@@ -35,21 +35,21 @@ def load_config() -> Dict[str, Any]:
     """Load configuration from environment variables"""
     config = {
         # Core settings
-        'testnet': os.getenv('USE_TESTNET', 'true').lower() == 'true',
-        'database_path': os.getenv('DATABASE_PATH', 'copytrading.db'),
+        'testnet': os.getenv('TESTNET', 'true').lower() == 'true',
+        'database_url': os.getenv('DATABASE_URL', 'sqlite:///hyperliquid_bot.db'),
 
         # Hyperliquid API settings
         'hyperliquid_api_key': os.getenv('HYPERLIQUID_API_KEY'),
         'hyperliquid_secret_key': os.getenv('HYPERLIQUID_SECRET_KEY'),
 
         # WebSocket settings
-        'websocket_url': os.getenv('WEBSOCKET_URL'),
+        'websocket_url': os.getenv('HYPERLIQUID_WS_URL'),
 
         # Telegram bot settings
         'telegram_bot_token': os.getenv('TELEGRAM_BOT_TOKEN'),
 
         # Performance settings
-        'rate_limit_rps': float(os.getenv('RATE_LIMIT_RPS', '8')),
+        'rate_limit_rps': float(os.getenv('API_RATE_LIMIT_PER_SECOND', '10')),
         'max_concurrent_trades': int(os.getenv('MAX_CONCURRENT_TRADES', '5')),
 
         # Security
@@ -150,9 +150,19 @@ def create_sample_env():
 
     sample_content = """# Hyperliquid Copy Trading Bot Configuration
 
-# Core Settings
-USE_TESTNET=true
-DATABASE_PATH=copytrading.db
+# Environment Settings
+ENVIRONMENT=development
+DEBUG=true
+TESTNET=true
+
+# Hyperliquid API Configuration
+HYPERLIQUID_API_URL=https://api.hyperliquid-testnet.xyz
+HYPERLIQUID_WS_URL=wss://api.hyperliquid-testnet.xyz/ws
+API_RATE_LIMIT_PER_SECOND=10
+ORDER_TIMEOUT_SECONDS=30
+
+# Database Configuration
+DATABASE_URL=sqlite:///hyperliquid_bot.db
 
 # Security (REQUIRED)
 # Generate with: python -c "import secrets; print(secrets.token_hex(32))"
@@ -167,12 +177,20 @@ ENCRYPTION_KEY=your_64_character_encryption_key_here
 # Get from: @BotFather on Telegram
 # TELEGRAM_BOT_TOKEN=your_telegram_bot_token_here
 
+# Admin Configuration (comma-separated chat IDs)
+# ADMIN_CHAT_IDS=123456789,987654321
+
+# Risk Management Limits
+MAX_POSITION_SIZE=1000
+MAX_DAILY_LOSS=100
+MAX_LEVERAGE=5
+
 # Performance Settings (Optional)
-RATE_LIMIT_RPS=8
 MAX_CONCURRENT_TRADES=5
 
-# WebSocket URL (Auto-configured based on testnet setting)
-# WEBSOCKET_URL=wss://api.hyperliquid-testnet.xyz/ws
+# Monitoring Configuration
+LOG_LEVEL=INFO
+ENABLE_METRICS=true
 """
 
     try:
