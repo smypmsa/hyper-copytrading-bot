@@ -349,34 +349,35 @@ class ConsoleAlertHandler:
     """Print alerts to console"""
 
     async def __call__(self, alert: Alert):
-        """Print alert to console"""
+        """Display alert via structured logging"""
         try:
-            severity_colors = {
-                AlertSeverity.INFO: "\033[94m",  # Blue
-                AlertSeverity.WARNING: "\033[93m",  # Yellow
-                AlertSeverity.ERROR: "\033[91m",  # Red
-                AlertSeverity.CRITICAL: "\033[95m",  # Magenta
+            # Map alert severity to log level
+            severity_map = {
+                AlertSeverity.INFO: "info",
+                AlertSeverity.WARNING: "warning",
+                AlertSeverity.ERROR: "error",
+                AlertSeverity.CRITICAL: "critical"
             }
 
-            reset_color = "\033[0m"
-            color = severity_colors.get(alert.severity, "")
+            log_level = severity_map.get(alert.severity, "info")
 
-            print(f"\n{color}{'=' * 60}{reset_color}")
-            print(f"{color}ALERT: {alert.severity.value.upper()}{reset_color}")
-            print(f"{color}{'=' * 60}{reset_color}")
-            print(f"Component: {alert.component}")
-            print(f"Message: {alert.message}")
-            print(f"Time: {alert.timestamp.strftime('%Y-%m-%d %H:%M:%S UTC')}")
-            print(f"Alert ID: {alert.id}")
+            # Create structured log entry
+            log_data = {
+                "alert_id": alert.id,
+                "component": alert.component,
+                "severity": alert.severity.value.upper(),
+                "alert_message": alert.message,
+                "timestamp": alert.timestamp.strftime('%Y-%m-%d %H:%M:%S UTC'),
+                "type": "ALERT"
+            }
 
+            # Add details if present
             if alert.details:
-                print("\nDetails:")
-                for key, value in alert.details.items():
-                    print(f"  {key}: {value}")
+                log_data["details"] = alert.details
 
-            print(f"{color}{'=' * 60}{reset_color}\n")
-
-            logger.info("Console alert displayed", alert_id=alert.id)
+            # Log with appropriate severity level
+            log_func = getattr(logger, log_level, logger.info)
+            log_func("System alert triggered", **log_data)
 
         except Exception as e:
             logger.error("Console alert handler error", error=str(e), alert_id=alert.id)

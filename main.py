@@ -98,8 +98,7 @@ def validate_config(config: Dict[str, Any]) -> bool:
 
 async def main():
     """Main application entry point"""
-    print("🚀 Starting Hyperliquid Copy Trading Bot")
-    print("=" * 50)
+    logger.info("Starting Hyperliquid Copy Trading Bot", component="main")
 
     # Load and validate configuration
     config = load_config()
@@ -196,24 +195,24 @@ ENABLE_METRICS=true
     try:
         with open(env_file, 'w') as f:
             f.write(sample_content)
-        print(f"✅ Sample .env file created: {env_file}")
-        print("Please edit it with your actual configuration values.")
+        logger.info("Sample .env file created", file_path=env_file)
+        logger.info("Please edit .env file with your actual configuration values")
     except Exception as e:
-        print(f"❌ Failed to create .env file: {e}")
+        logger.error("Failed to create .env file", error=str(e))
 
 
 if __name__ == "__main__":
     # Create sample .env file if needed
     if not os.path.exists('.env'):
         create_sample_env()
-        print("\n⚠️  Please configure .env file before running the bot")
+        logger.warning("Please configure .env file before running the bot")
         sys.exit(0)
 
     # Run the main application
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\n👋 Goodbye!")
+        logger.info("Application shutdown requested by user")
     except Exception as e:
-        print(f"\n❌ Fatal error: {e}")
+        logger.error("Fatal application error", error=str(e))
         sys.exit(1)
