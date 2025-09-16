@@ -176,8 +176,21 @@ class CopyTradingEngine:
             # Wait for tasks
             await asyncio.gather(*tasks, return_exceptions=True)
 
+        except ConnectionError as e:
+            logger.error("Network connection failed during startup", error=str(e))
+            raise
+        except PermissionError as e:
+            logger.error("Permission denied during startup", error=str(e))
+            raise
+        except RuntimeError as e:
+            logger.error("Runtime error during startup", error=str(e))
+            raise
         except Exception as e:
-            logger.error("Engine startup failed", error=str(e))
+            logger.critical(
+                "Unexpected error during engine startup",
+                error=str(e),
+                error_type=type(e).__name__
+            )
             raise
         finally:
             await self.stop()
@@ -327,12 +340,27 @@ class CopyTradingEngine:
                 for fill in fills:
                     await self._process_single_fill(leader_address, fill)
 
-            except Exception as e:
+            except (ValueError, KeyError) as e:
                 logger.error(
-                    "Failed to process leader trade", error=str(e), event=trade_event
+                    "Invalid trade event data", error=str(e), event=trade_event
                 )
                 self.stats["trades_failed"] += 1
                 self.metrics_collector.record_counter("trades_failed_total")
+            except ConnectionError as e:
+                logger.error(
+                    "Database connection error during trade processing", error=str(e)
+                )
+                self.stats["trades_failed"] += 1
+                self.metrics_collector.record_counter("database_connection_errors")
+            except Exception as e:
+                logger.critical(
+                    "Unexpected error processing leader trade",
+                    error=str(e),
+                    event=trade_event,
+                    error_type=type(e).__name__
+                )
+                self.stats["trades_failed"] += 1
+                self.metrics_collector.record_counter("unexpected_errors")
 
     async def _process_single_fill(self, leader_address: str, fill: Dict[str, Any]):
         """Process a single fill from a leader"""
@@ -506,8 +534,18 @@ class CopyTradingEngine:
 
             logger.info("Active leaders loaded", count=len(leaders))
 
+        except ConnectionError as e:
+            logger.error("Database connection error loading leaders", error=str(e))
+            raise
+        except TimeoutError as e:
+            logger.warning("Timeout loading leaders, retrying later", error=str(e))
         except Exception as e:
-            logger.error("Failed to load active leaders", error=str(e))
+            logger.critical(
+                "Unexpected error loading active leaders",
+                error=str(e),
+                error_type=type(e).__name__
+            )
+            raise
 
     def _setup_event_handlers(self):
         """Setup WebSocket event handlers"""
