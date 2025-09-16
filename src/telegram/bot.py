@@ -37,9 +37,7 @@ class TelegramBot:
             # Include handlers router
             self.dp.include_router(self.handlers.get_router())
 
-            logger.info(
-                "Telegram bot initialized", token_preview=f"{token[:10]}..."
-            )
+            logger.info("Telegram bot initialized successfully")
 
         except Exception as e:
             logger.error("Bot initialization failed", error=str(e))

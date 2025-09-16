@@ -113,12 +113,12 @@ class TestAsyncComponents:
         risk = RiskEngine()
 
         # Test valid trade (small size that won't hit portfolio limits)
-        valid_trade = {"size": "1", "coin": "ETH"}
+        valid_trade = {"size": "1", "coin": "ETH", "telegram_id": 12345}
         result = await risk.validate_trade(valid_trade)
         assert result["valid"] is True
 
         # Test invalid trade (size too large - exceeds max_position_size)
-        invalid_trade = {"size": "2000", "coin": "ETH"}
+        invalid_trade = {"size": "2000", "coin": "ETH", "telegram_id": 12345}
         result = await risk.validate_trade(invalid_trade)
         assert result["valid"] is False
 
