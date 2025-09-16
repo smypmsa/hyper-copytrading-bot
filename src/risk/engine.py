@@ -93,7 +93,15 @@ class RiskEngine:
         """Comprehensive trade validation against all risk limits"""
         try:
             # Handle different field formats for compatibility
-            telegram_id = trade_data.get("telegram_id", 1)  # Default for tests
+            telegram_id = trade_data.get("telegram_id")
+            if telegram_id is None:
+                return RiskValidationResult(
+                    is_valid=False,
+                    reason="Missing required telegram_id field",
+                    risk_score=1.0,  # Maximum risk
+                    suggested_size=Decimal("0")
+                )
+
             symbol = trade_data.get("symbol") or trade_data.get("coin")
             side = trade_data.get("side")  # 'B' for buy, 'A'/'S' for sell
 
@@ -518,12 +526,8 @@ class RiskEngine:
             except Exception as e:
                 logger.warning("Error getting user limits from database", error=str(e))
 
-        # For test scenarios (telegram_id = 1), add allowed assets restriction
-        limits = self.default_limits.copy()
-        if telegram_id == 1:  # Test scenario
-            limits["allowed_assets"] = ["BTC", "ETH"]  # INVALID should fail
-
-        return limits
+        # Return default limits if no user-specific limits found
+        return self.default_limits.copy()
 
     async def _get_daily_stats(self, telegram_id: int) -> DailyStats:
         """Get or create daily stats for user"""
