@@ -85,7 +85,7 @@ async def api_test_session():
 @pytest.fixture
 def order_executor(hyperliquid_client):
     """OrderExecutor with real client"""
-    return OrderExecutor(hyperliquid_client, rate_limit_rps=5)
+    return OrderExecutor(hyperliquid_client)
 
 @pytest.fixture
 def websocket_manager():

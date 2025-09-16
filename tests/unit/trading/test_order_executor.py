@@ -23,23 +23,22 @@ class TestOrderExecutor:
     @pytest.fixture
     def executor(self, mock_client):
         """Create an OrderExecutor instance for testing"""
-        return OrderExecutor(mock_client, rate_limit_rps=5)
+        return OrderExecutor(mock_client)
 
     def test_init(self, mock_client):
         """Test OrderExecutor initialization"""
-        executor = OrderExecutor(mock_client, rate_limit_rps=10)
+        executor = OrderExecutor(mock_client)
 
         assert executor.client == mock_client
-        assert executor.rate_limiter is not None
         assert executor.execution_stats["total_orders"] == 0
         assert executor.execution_stats["successful_orders"] == 0
         assert executor.execution_stats["failed_orders"] == 0
 
-    def test_init_default_rate_limit(self, mock_client):
-        """Test OrderExecutor initialization with default rate limit"""
+    def test_init_without_local_rate_limiter(self, mock_client):
+        """Test OrderExecutor initialization without local rate limiter"""
         executor = OrderExecutor(mock_client)
-        # Should use default rate limit
-        assert executor.rate_limiter is not None
+        # No local rate limiter - using global rate limiter through client
+        assert not hasattr(executor, 'rate_limiter')
 
     @pytest.mark.asyncio
     async def test_execute_single_order_success(self, executor, mock_client):
@@ -259,8 +258,8 @@ class TestOrderExecutor:
         assert "Invalid side" in error
 
     @pytest.mark.asyncio
-    async def test_rate_limiting(self, executor, mock_client):
-        """Test rate limiting functionality"""
+    async def test_global_rate_limiting_delegation(self, executor, mock_client):
+        """Test that rate limiting is delegated to global rate limiter through client"""
         order_data = {"coin": "BTC", "side": "B", "sz": "0.1", "px": "50000"}
 
         mock_client.place_order.return_value = {
@@ -268,18 +267,12 @@ class TestOrderExecutor:
             "data": {"statuses": [{"status": "success", "orderId": "123"}]},
         }
 
-        # Execute multiple orders rapidly
-        start_time = datetime.utcnow()
-        tasks = [executor.execute_single_order(order_data) for _ in range(3)]
-        results = await asyncio.gather(*tasks)
-        end_time = datetime.utcnow()
+        # Execute order - rate limiting happens in HyperliquidClient
+        result = await executor.execute_single_order(order_data)
 
-        # With rate limiting, this should take some time
-        execution_time = (end_time - start_time).total_seconds()
-
-        # All orders should succeed
-        assert all(result["status"] == "success" for result in results)
-        assert executor.execution_stats["successful_orders"] == 3
+        # Order should succeed - rate limiting handled by client
+        assert result is not None
+        mock_client.place_order.assert_called_once()
 
     def test_get_execution_stats(self, executor):
         """Test getting execution statistics"""

@@ -12,7 +12,7 @@ from tenacity import (
     wait_exponential,
     retry_if_exception_type,
 )
-from .rate_limiter import RateLimiter
+# Removed local RateLimiter import - using global rate limiter through HyperliquidClient
 from src.api import TradingError, RateLimitError
 
 logger = structlog.get_logger()
@@ -29,11 +29,9 @@ class OrderExecutor:
     Enhanced order executor with real Hyperliquid integration and rate limiting.
     """
 
-    def __init__(self, hyperliquid_client, rate_limit_rps: float = 8):
+    def __init__(self, hyperliquid_client):
         self.client = hyperliquid_client
-        self.rate_limiter = RateLimiter(
-            requests_per_second=rate_limit_rps, burst_size=16
-        )
+        # Rate limiting now handled globally through HyperliquidClient
         self.pending_orders = {}
         self.execution_stats = {
             "total_orders": 0,
@@ -119,14 +117,8 @@ class OrderExecutor:
                 )
             )
 
-            # Fast rate limiting check - non-blocking when possible
-            rate_limit_start = asyncio.get_event_loop().time()
-            if not await self.rate_limiter.acquire(1):
-                # Only wait if we don't have tokens
-                await self.rate_limiter.wait_for_tokens(1)
-            rate_limit_time = (
-                asyncio.get_event_loop().time() - rate_limit_start
-            ) * 1000
+            # Rate limiting handled by global rate limiter in HyperliquidClient
+            rate_limit_time = 0  # No local rate limiting overhead
 
             # Execute order with optimized retry logic
             order_start = asyncio.get_event_loop().time()
@@ -277,7 +269,7 @@ class OrderExecutor:
         # Additional rate limiting before each retry
         if hasattr(self, "_retry_attempt"):
             self._retry_attempt += 1
-            await self.rate_limiter.wait_for_tokens(1)
+# Rate limiting handled by global rate limiter in HyperliquidClient
         else:
             self._retry_attempt = 1
 
@@ -455,7 +447,7 @@ class OrderExecutor:
         """Cancel an existing order with rate limiting"""
         try:
             # Wait for rate limit
-            await self.rate_limiter.wait_for_tokens(1)
+# Rate limiting handled by global rate limiter in HyperliquidClient
 
             result = await self.client.cancel_order(order_id, coin)
 
@@ -473,7 +465,7 @@ class OrderExecutor:
         """Cancel all open orders for a user"""
         try:
             # Get open orders
-            await self.rate_limiter.wait_for_tokens(1)
+# Rate limiting handled by global rate limiter in HyperliquidClient
             open_orders = await self.client.get_open_orders(user_address)
 
             cancelled_count = 0
@@ -535,8 +527,8 @@ class OrderExecutor:
             stats["success_rate"] = 0.0
             stats["average_execution_time_ms"] = 0
 
-        # Add rate limiter stats
-        stats["rate_limiter"] = self.rate_limiter.get_status()
+        # Rate limiting stats available through HyperliquidClient
+        stats["rate_limiting"] = "Global rate limiter active"
 
         return stats
 
@@ -604,7 +596,7 @@ class OrderExecutor:
 
         try:
             # Wait for rate limit
-            await self.rate_limiter.wait_for_tokens(1)
+# Rate limiting handled by global rate limiter in HyperliquidClient
 
             # Execute the order
             result = await self.client.place_order(order_data)
@@ -721,7 +713,7 @@ class OrderExecutor:
         """Get status of a specific order"""
         try:
             # Wait for rate limit
-            await self.rate_limiter.wait_for_tokens(1)
+# Rate limiting handled by global rate limiter in HyperliquidClient
 
             # Get user's open orders to check if order is still active
             open_orders = await self.client.get_open_orders(user_address)

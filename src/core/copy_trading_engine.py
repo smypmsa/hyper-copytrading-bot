@@ -45,9 +45,7 @@ class CopyTradingEngine:
             ),
             testnet=config.get("testnet", True),
         )
-        base_order_executor = OrderExecutor(
-            base_hyperliquid_client, rate_limit_rps=config.get("rate_limit_rps", 8)
-        )
+        base_order_executor = OrderExecutor(base_hyperliquid_client)
 
         # Create optimized clients with shared caching
         self._optimization_task = None
