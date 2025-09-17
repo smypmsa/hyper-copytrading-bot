@@ -106,6 +106,31 @@ test-quick: ## Run quick unit tests only (fastest)
 test-api-only: ## Run only API-calling tests with rate limiting
 	uv run pytest tests/ -v -m "api_call and not rate_limit_aggressive" --maxfail=3
 
+test-telegram-commands: ## Run Telegram command handler unit tests
+	uv run pytest tests/unit/telegram/ -v
+
+test-telegram-integration: ## Run Telegram integration tests with real database
+	uv run pytest tests/integration/telegram/ -v -m "integration"
+
+test-telegram-real: ## Run real Telegram bot tests (requires bot running + env vars)
+	@echo "🤖 Running real Telegram bot tests..."
+	@echo "⚠️  Make sure bot is running: make run"
+	@echo "⚠️  Check TELEGRAM_BOT_TOKEN and TEST_CHAT_ID are set"
+	uv run pytest tests/e2e/telegram/ -v -m "telegram_real" -s
+
+test-telegram-local: ## Run local Telegram bot simulation tests (no API calls)
+	@echo "🤖 Running local Telegram bot simulation tests..."
+	@echo "✅ No external dependencies required"
+	uv run pytest tests/e2e/telegram/test_direct_handler_interaction.py -v -s
+
+test-telegram-manual: ## Run manual Telegram testing framework
+	@echo "🧪 Running manual Telegram testing framework..."
+	@echo "📱 Have your phone/Telegram app ready"
+	uv run pytest tests/e2e/telegram/ -v -m "manual" -s
+
+test-telegram-env: ## Validate Telegram testing environment setup
+	uv run pytest tests/e2e/telegram/test_real_environment.py -v -s
+
 security: ## Run security checks
 	uv run bandit -r src/
 	uv run safety check

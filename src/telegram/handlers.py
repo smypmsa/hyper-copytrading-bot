@@ -142,6 +142,15 @@ Send your wallet address now:"""
             )
             return
 
+        # Validate hexadecimal characters
+        try:
+            int(wallet_address[2:], 16)  # Try to parse as hex
+        except ValueError:
+            await message.reply(
+                "❌ Invalid wallet address format. Please send a valid Ethereum address (0x...):"
+            )
+            return
+
         # Store wallet address
         await state.update_data(wallet_address=wallet_address, username=username)
 
@@ -197,6 +206,15 @@ Send your private key now:"""
 
         # Basic validation for private key
         if not (secret_key.startswith("0x") and len(secret_key) == 66):
+            await message.reply(
+                "❌ Invalid private key format. Should be 64 hex characters with 0x prefix. Please try again:"
+            )
+            return
+
+        # Validate hexadecimal characters
+        try:
+            int(secret_key[2:], 16)  # Try to parse as hex
+        except ValueError:
             await message.reply(
                 "❌ Invalid private key format. Should be 64 hex characters with 0x prefix. Please try again:"
             )
@@ -275,13 +293,14 @@ Type 'CANCEL' to abort."""
         """Handle /status command"""
         user_id = message.from_user.id
 
-        # Check if user is registered
-        user_data = await self.db.get_user(user_id)
-        if not user_data:
-            await message.reply("❌ Please register first using /register")
-            return
+        try:
+            # Check if user is registered
+            user_data = await self.db.get_user(user_id)
+            if not user_data:
+                await message.reply("❌ Please register first using /register")
+                return
 
-        status_text = f"""📊 **Status**
+            status_text = f"""📊 **Status**
 
 **Account:** {"✅ Active" if user_data.get("is_active") else "❌ Inactive"}
 **Registered:** {user_data.get("created_at", "Unknown")}
@@ -289,7 +308,11 @@ Type 'CANCEL' to abort."""
 
 All systems operational!"""
 
-        await message.reply(status_text, parse_mode="Markdown")
+            await message.reply(status_text, parse_mode="Markdown")
+
+        except Exception as e:
+            logger.error("Status command error", user_id=user_id, error=str(e))
+            await message.reply("❌ Unable to retrieve status. Please try again later.")
 
     def get_router(self) -> Router:
         """Get the configured router"""
