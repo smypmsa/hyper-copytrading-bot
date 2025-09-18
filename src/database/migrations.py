@@ -268,12 +268,36 @@ class AddTakeProfitStopLossMigration(Migration):
         pass
 
 
+class AddGlobalTradingPauseMigration(Migration):
+    """Add global trading pause state to user_settings"""
+
+    def __init__(self):
+        super().__init__(
+            "006_add_global_trading_pause",
+            "Add global trading pause state for controlling all copy trading",
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Add global_trading_paused column"""
+        try:
+            await connection.execute(
+                "ALTER TABLE user_settings ADD COLUMN global_trading_paused BOOLEAN DEFAULT FALSE"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Remove column (not supported in SQLite)"""
+        pass
+
+
 class AddPerformanceIndexesMigration(Migration):
     """Add performance indexes for position lookups, order history, and subscriptions"""
 
     def __init__(self):
         super().__init__(
-            "006_add_performance_indexes",
+            "007_add_performance_indexes",
             "Add performance indexes for position lookups, order history, and trading sessions",
         )
 
@@ -354,6 +378,7 @@ def get_all_migrations() -> List[Migration]:
         AddOrdersTableMigration(),
         AddPositionsTableMigration(),
         AddTakeProfitStopLossMigration(),
+        AddGlobalTradingPauseMigration(),
         AddPerformanceIndexesMigration(),
     ]
 

@@ -693,7 +693,7 @@ class DatabaseManager:
             cursor = await self.connection.execute(
                 """
                 SELECT max_position_size, max_daily_loss, max_leverage, risk_level,
-                       notifications_enabled, take_profit, stop_loss
+                       notifications_enabled, take_profit, stop_loss, global_trading_paused
                 FROM user_settings
                 WHERE telegram_id = ?
                 """,
@@ -711,6 +711,7 @@ class DatabaseManager:
                     "notifications_enabled": True,
                     "take_profit": 0.05,
                     "stop_loss": 0.02,
+                    "global_trading_paused": False,
                 }
 
             return {
@@ -721,6 +722,7 @@ class DatabaseManager:
                 "notifications_enabled": bool(row[4]),
                 "take_profit": float(row[5]) if row[5] is not None else 0.05,
                 "stop_loss": float(row[6]) if row[6] is not None else 0.02,
+                "global_trading_paused": bool(row[7]) if row[7] is not None else False,
             }
 
         except Exception as e:
@@ -1379,6 +1381,35 @@ class DatabaseManager:
         except Exception as e:
             logger.error("Get trade history failed", telegram_id=telegram_id, error=str(e))
             return []
+
+    async def get_global_trading_status(self, telegram_id: int) -> bool:
+        """Get global trading pause status for user"""
+        try:
+            cursor = await self.connection.execute(
+                "SELECT global_trading_paused FROM user_settings WHERE telegram_id = ?",
+                (telegram_id,),
+            )
+            row = await cursor.fetchone()
+            return bool(row[0]) if row and row[0] is not None else False
+
+        except Exception as e:
+            logger.error("Get global trading status failed", telegram_id=telegram_id, error=str(e))
+            return False
+
+    async def set_global_trading_pause(self, telegram_id: int, is_paused: bool) -> bool:
+        """Set global trading pause state for user"""
+        try:
+            await self.connection.execute(
+                "UPDATE user_settings SET global_trading_paused = ?, updated_at = ? WHERE telegram_id = ?",
+                (is_paused, datetime.utcnow(), telegram_id),
+            )
+            await self.connection.commit()
+            logger.info("Global trading pause updated", telegram_id=telegram_id, paused=is_paused)
+            return True
+
+        except Exception as e:
+            logger.error("Set global trading pause failed", telegram_id=telegram_id, error=str(e))
+            return False
 
     async def close(self):
         """Close database connection"""

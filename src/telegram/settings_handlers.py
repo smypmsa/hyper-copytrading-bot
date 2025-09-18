@@ -64,18 +64,18 @@ class SettingsHandlers:
             # Get current user settings
             settings = await self.db.get_user_settings(user_id)
 
-            # TODO: Backend - add take_profit and stop_loss columns to user_settings table
-            # TODO: Backend - update get_user_settings to return take_profit/stop_loss defaults
+            # ✅ Backend - take_profit and stop_loss columns added to user_settings table
+            # ✅ Backend - get_user_settings updated to return take_profit/stop_loss defaults
 
             # Create inline keyboard for settings layout
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=f"Take Profit: {settings.get('take_profit', 10)}%",
+                        text=f"Take Profit: {settings.get('take_profit', 0.05) * 100:.1f}%",
                         callback_data="settings_take_profit"
                     ),
                     InlineKeyboardButton(
-                        text=f"Stop Loss: {settings.get('stop_loss', 5)}%",
+                        text=f"Stop Loss: {settings.get('stop_loss', 0.02) * 100:.1f}%",
                         callback_data="settings_stop_loss"
                     )
                 ],
@@ -174,7 +174,7 @@ Adjust these settings to match your trading strategy."""
                     )
                 else:
                     # Set predefined TP value
-                    # TODO: Backend - implement take_profit in update_user_settings database method
+                    # ✅ Backend - take_profit implemented in update_user_settings database method
                     await self.db.update_user_settings(user_id, {"take_profit": int(value)})
                     await callback.answer(f"Take profit set to {value}% ✅")
                     await self._show_settings_menu(callback.message, user_id)
@@ -196,7 +196,7 @@ Adjust these settings to match your trading strategy."""
                     )
                 else:
                     # Set predefined SL value
-                    # TODO: Backend - implement stop_loss in update_user_settings database method
+                    # ✅ Backend - stop_loss implemented in update_user_settings database method
                     await self.db.update_user_settings(user_id, {"stop_loss": int(value)})
                     await callback.answer(f"Stop loss set to {value}% ✅")
                     await self._show_settings_menu(callback.message, user_id)
@@ -306,8 +306,8 @@ Adjust these settings to match your trading strategy."""
                 await message.reply("❌ Take profit must be between 1-100%. Please try again:")
                 return
 
-            # TODO: Backend - implement take_profit in update_user_settings database method
-            await self.db.update_user_settings(user_id, {"take_profit": int(value)})
+            # ✅ Backend - take_profit implemented in update_user_settings database method
+            await self.db.update_user_settings(user_id, {"take_profit": float(value) / 100})
 
             # Create keyboard to go back to settings
             back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -343,8 +343,8 @@ Adjust these settings to match your trading strategy."""
                 await message.reply("❌ Stop loss must be between 1-100%. Please try again:")
                 return
 
-            # TODO: Backend - implement stop_loss in update_user_settings database method
-            await self.db.update_user_settings(user_id, {"stop_loss": int(value)})
+            # ✅ Backend - stop_loss implemented in update_user_settings database method
+            await self.db.update_user_settings(user_id, {"stop_loss": float(value) / 100})
 
             # Create keyboard to go back to settings
             back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
