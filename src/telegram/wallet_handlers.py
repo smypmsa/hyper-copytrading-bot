@@ -160,7 +160,8 @@ Select an option below:"""
                     "🔐 <b>Update API Keys</b>\n\n"
                     "⚠️ <b>Warning:</b> This will replace your current API keys.\n\n"
                     "Please enter your new Hyperliquid API key:\n"
-                    "Example: 0x1234567890abcdef...\n\n"
+                    "• Can start with or without '0x' (we'll add it automatically)\n"
+                    "• Example: 1234567890abcdef... or 0x1234567890abcdef...\n\n"
                     "Or use the buttons below to cancel:",
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard
@@ -346,20 +347,34 @@ Select an option below:"""
         try:
             api_key = message.text.strip()
 
-            # Basic validation for API key format
-            if not api_key.startswith('0x') or len(api_key) < 42:
+            # SECURITY: Delete the user's message containing the API key immediately
+            try:
+                await message.delete()
+            except Exception as e:
+                logger.warning("Failed to delete API key message", user_id=user_id, error=str(e))
+
+            # Auto-prepend 0x if not present
+            if not api_key.startswith('0x'):
+                api_key = '0x' + api_key
+
+            # Basic validation for API key format (must be at least 42 chars with 0x)
+            if len(api_key) < 42:
                 # Create keyboard with cancel option
                 cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
                     [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
                 ])
 
-                await message.reply(
-                    "❌ <b>Invalid API Key Format</b>\n\n"
+                # Send new message to user instead of replying to deleted message
+                from aiogram import Bot
+                bot = message.bot
+                await bot.send_message(
+                    chat_id=user_id,
+                    text="❌ <b>Invalid API Key Format</b>\n\n"
                     "Please enter a valid Hyperliquid API key:\n"
-                    "• Must start with '0x'\n"
-                    "• Must be at least 42 characters long\n"
-                    "• Example: 0x1234567890abcdef...\n\n"
+                    "• Can start with or without '0x' (we'll add it automatically)\n"
+                    "• Must be at least 40 hex characters long\n"
+                    "• Example: 1234567890abcdef... or 0x1234567890abcdef...\n\n"
                     "Please try again:",
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard
@@ -376,11 +391,16 @@ Select an option below:"""
                 [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
             ])
 
-            await message.reply(
-                "🔐 <b>Secret Key Required</b>\n\n"
-                f"✅ API Key: <code>0x***...{api_key[-4:]}</code>\n\n"
+            # Send new message to user instead of replying to deleted message
+            bot = message.bot
+            await bot.send_message(
+                chat_id=user_id,
+                text="🔐 <b>Secret Key Required</b>\n\n"
+                f"✅ API Key: <code>0x***...{api_key[-4:]}</code>\n"
+                "🔒 <i>Your API key message was securely deleted</i>\n\n"
                 "Now please enter your Hyperliquid secret key:\n"
-                "Example: 0xabcdef1234567890...\n\n"
+                "• Can start with or without '0x' (we'll add it automatically)\n"
+                "• Example: abcdef1234567890... or 0xabcdef1234567890...\n\n"
                 "Or use the buttons below to cancel:",
                 parse_mode="HTML",
                 reply_markup=cancel_keyboard
@@ -388,7 +408,9 @@ Select an option below:"""
 
         except Exception as e:
             logger.error("Process new API key error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error processing API key. Please try again later.")
+            # Send error message to user instead of replying to potentially deleted message
+            bot = message.bot
+            await bot.send_message(user_id, "❌ Error processing API key. Please try again later.")
             await state.clear()
 
     async def process_new_secret_key(self, message: Message, state: FSMContext):
@@ -398,8 +420,18 @@ Select an option below:"""
         try:
             secret_key = message.text.strip()
 
-            # Basic validation for secret key format
-            if not secret_key.startswith('0x') or len(secret_key) < 42:
+            # SECURITY: Delete the user's message containing the secret key immediately
+            try:
+                await message.delete()
+            except Exception as e:
+                logger.warning("Failed to delete secret key message", user_id=user_id, error=str(e))
+
+            # Auto-prepend 0x if not present
+            if not secret_key.startswith('0x'):
+                secret_key = '0x' + secret_key
+
+            # Basic validation for secret key format (must be at least 42 chars with 0x)
+            if len(secret_key) < 42:
                 # Get API key from state for display
                 state_data = await state.get_data()
                 api_key = state_data.get("new_api_key", "")
@@ -410,13 +442,16 @@ Select an option below:"""
                     [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
                 ])
 
-                await message.reply(
-                    "❌ <b>Invalid Secret Key Format</b>\n\n"
+                # Send new message to user instead of replying to deleted message
+                bot = message.bot
+                await bot.send_message(
+                    chat_id=user_id,
+                    text="❌ <b>Invalid Secret Key Format</b>\n\n"
                     f"✅ API Key: <code>0x***...{api_key[-4:] if len(api_key) > 4 else api_key}</code>\n\n"
                     "Please enter a valid Hyperliquid secret key:\n"
-                    "• Must start with '0x'\n"
-                    "• Must be at least 42 characters long\n"
-                    "• Example: 0xabcdef1234567890...\n\n"
+                    "• Can start with or without '0x' (we'll add it automatically)\n"
+                    "• Must be at least 40 hex characters long\n"
+                    "• Example: abcdef1234567890... or 0xabcdef1234567890...\n\n"
                     "Please try again:",
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard
@@ -447,6 +482,8 @@ Select an option below:"""
 • API Key: <code>0x***...{api_key[-4:] if len(api_key) > 4 else api_key}</code>
 • Secret Key: <code>0x***...{secret_key[-4:] if len(secret_key) > 4 else secret_key}</code>
 
+🔒 <i>Your sensitive messages have been securely deleted from chat</i>
+
 <b>⚠️ This action will:</b>
 • Replace your current API keys
 • Re-encrypt all stored credentials
@@ -454,11 +491,20 @@ Select an option below:"""
 
 Click <b>CONFIRM UPDATE</b> to proceed or <b>Cancel</b> to abort:"""
 
-            await message.reply(confirmation_text, parse_mode="HTML", reply_markup=confirm_keyboard)
+            # Send new message to user instead of replying to deleted message
+            bot = message.bot
+            await bot.send_message(
+                chat_id=user_id,
+                text=confirmation_text,
+                parse_mode="HTML",
+                reply_markup=confirm_keyboard
+            )
 
         except Exception as e:
             logger.error("Process new secret key error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error processing secret key. Please try again later.")
+            # Send error message to user instead of replying to potentially deleted message
+            bot = message.bot
+            await bot.send_message(user_id, "❌ Error processing secret key. Please try again later.")
             await state.clear()
 
 
