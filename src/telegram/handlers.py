@@ -204,10 +204,15 @@ Send your private key now:"""
         except Exception:
             pass
 
+        # Auto-add 0x prefix if missing but key length is correct
+        if not secret_key.startswith("0x") and len(secret_key) == 64:
+            # Try adding 0x prefix for 64-character hex strings
+            secret_key = "0x" + secret_key
+
         # Basic validation for private key
         if not (secret_key.startswith("0x") and len(secret_key) == 66):
             await message.answer(
-                "❌ Invalid private key format. Should be 64 hex characters with 0x prefix. Please try again:"
+                "❌ Invalid private key format. Should be 64 hex characters (with or without 0x prefix). Please try again:"
             )
             return
 
@@ -216,7 +221,7 @@ Send your private key now:"""
             int(secret_key[2:], 16)  # Try to parse as hex
         except ValueError:
             await message.answer(
-                "❌ Invalid private key format. Should be 64 hex characters with 0x prefix. Please try again:"
+                "❌ Invalid private key format. Should be 64 hex characters (with or without 0x prefix). Please try again:"
             )
             return
 

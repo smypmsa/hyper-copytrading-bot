@@ -36,7 +36,7 @@ def mock_message():
         message.from_user = user
         message.chat = chat
         message.text = text
-        message.reply = AsyncMock()
+        message.answer = AsyncMock()
         message.delete = AsyncMock()
         return message
     return _create_message
@@ -72,9 +72,9 @@ class TestRegistrationCommand:
 
         await command_handlers.handle_register(message, mock_state)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         assert "Account Registration" in response_text
         assert "Wallet Address" in response_text
@@ -92,9 +92,9 @@ class TestRegistrationCommand:
 
         await command_handlers.handle_register(message, mock_state)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         assert "already registered" in response_text
 
@@ -124,9 +124,9 @@ class TestWalletAddressProcessing:
         mock_state.set_state.assert_called_once_with(RegistrationStates.waiting_for_api_key)
 
         # Verify reply
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "Wallet Address Received" in response_text
 
     @pytest.mark.asyncio
@@ -137,9 +137,9 @@ class TestWalletAddressProcessing:
         await command_handlers.process_wallet_address(message, mock_state)
 
         # Verify error message
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "Invalid wallet address" in response_text
 
         # Verify state was not updated
@@ -191,9 +191,9 @@ class TestApiKeyProcessing:
         await command_handlers.process_api_key(message, mock_state)
 
         # Verify error message
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "Invalid API key" in response_text
 
         # Verify state was not updated
@@ -226,9 +226,9 @@ class TestRegistrationConfirmation:
         mock_database.create_user.assert_called_once()
 
         # Verify success message
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "Registration Successful" in response_text
 
         # Verify state was cleared
@@ -242,9 +242,9 @@ class TestRegistrationConfirmation:
         await command_handlers.process_registration_confirmation(message, mock_state)
 
         # Verify cancellation message
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "Registration cancelled" in response_text
 
         # Verify state was cleared
@@ -261,9 +261,9 @@ class TestRegistrationConfirmation:
         await command_handlers.process_registration_confirmation(message, mock_state)
 
         # Verify retry message
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "CONFIRM" in response_text and "CANCEL" in response_text
 
         # Verify state was not cleared

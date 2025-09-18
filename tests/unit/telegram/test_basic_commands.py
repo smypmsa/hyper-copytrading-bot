@@ -35,7 +35,7 @@ def mock_message():
         message.from_user = user
         message.chat = chat
         message.text = text
-        message.reply = AsyncMock()
+        message.answer = AsyncMock()
         message.delete = AsyncMock()
         return message
     return _create_message
@@ -58,11 +58,11 @@ class TestStartCommand:
         await command_handlers.handle_start(message)
 
         # Verify reply was called
-        message.reply.assert_called_once()
+        message.answer.assert_called_once()
 
         # Check response contains expected elements
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]  # First positional argument
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]  # First positional argument
 
         assert "Welcome testuser!" in response_text
         assert "/register" in response_text
@@ -76,9 +76,9 @@ class TestStartCommand:
 
         await command_handlers.handle_start(message)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         assert "Welcome Anonymous!" in response_text
 
@@ -93,9 +93,9 @@ class TestHelpCommand:
 
         await command_handlers.handle_help(message)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         assert "Help - Copy Trading Bot" in response_text
         assert "/register" in response_text
@@ -116,9 +116,9 @@ class TestStatusCommand:
 
         await command_handlers.handle_status(message)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         assert "Please register first" in response_text
         mock_database.get_user.assert_called_once_with(12345)
@@ -136,9 +136,9 @@ class TestStatusCommand:
 
         await command_handlers.handle_status(message)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         assert "✅ Active" in response_text
         assert "2024-01-01" in response_text
@@ -159,7 +159,7 @@ class TestStatusCommand:
         mock_database.get_user.assert_called_once()
 
         # Verify error message was sent
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
         assert "Unable to retrieve status" in response_text

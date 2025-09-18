@@ -33,7 +33,7 @@ def mock_message():
         message.from_user = user
         message.chat = chat
         message.text = text
-        message.reply = AsyncMock()
+        message.answer = AsyncMock()
         message.delete = AsyncMock()
         return message
     return _create_message
@@ -87,9 +87,9 @@ class TestWalletAddressValidation:
             mock_state.set_state.assert_called_once_with(RegistrationStates.waiting_for_api_key)
 
             # Should show success message
-            message.reply.assert_called_once()
-            reply_args = message.reply.call_args
-            response_text = reply_args[0][0]
+            message.answer.assert_called_once()
+            answer_args = message.answer.call_args
+            response_text = answer_args[0][0]
             assert "Wallet Address Received" in response_text
         else:
             # Should reject and stay in same state
@@ -97,9 +97,9 @@ class TestWalletAddressValidation:
             mock_state.set_state.assert_not_called()
 
             # Should show error message
-            message.reply.assert_called_once()
-            reply_args = message.reply.call_args
-            response_text = reply_args[0][0]
+            message.answer.assert_called_once()
+            answer_args = message.answer.call_args
+            response_text = answer_args[0][0]
             assert "Invalid" in response_text
 
 
@@ -130,9 +130,9 @@ class TestApiKeyValidation:
             mock_state.set_state.assert_called_once_with(RegistrationStates.waiting_for_secret_key)
 
             # Should show success message
-            message.reply.assert_called_once()
-            reply_args = message.reply.call_args
-            response_text = reply_args[0][0]
+            message.answer.assert_called_once()
+            answer_args = message.answer.call_args
+            response_text = answer_args[0][0]
             assert "API Key Received" in response_text
         else:
             # Should reject and stay in same state
@@ -140,9 +140,9 @@ class TestApiKeyValidation:
             mock_state.set_state.assert_not_called()
 
             # Should show error message
-            message.reply.assert_called_once()
-            reply_args = message.reply.call_args
-            response_text = reply_args[0][0]
+            message.answer.assert_called_once()
+            answer_args = message.answer.call_args
+            response_text = answer_args[0][0]
             assert "Invalid API key" in response_text
 
 
@@ -150,14 +150,18 @@ class TestSecretKeyValidation:
     """Test secret key validation with various inputs"""
 
     @pytest.mark.parametrize("secret_key,should_be_valid", [
-        ("0x1234567890123456789012345678901234567890123456789012345678901234", True),   # Valid 64 hex chars
-        ("0xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd", True),   # Valid with letters
-        ("1234567890123456789012345678901234567890123456789012345678901234", False),   # Missing 0x
+        ("0x1234567890123456789012345678901234567890123456789012345678901234", True),   # Valid 64 hex chars with 0x
+        ("0xabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd", True),   # Valid with letters and 0x
+        ("1234567890123456789012345678901234567890123456789012345678901234", True),    # Valid 64 hex chars without 0x (should auto-add)
+        ("abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd", True),    # Valid with letters, no 0x (should auto-add)
         ("0x123456789012345678901234567890123456789012345678901234567890123", False),  # Too short
         ("0x12345678901234567890123456789012345678901234567890123456789012345", False), # Too long
+        ("123456789012345678901234567890123456789012345678901234567890123", False),   # Too short without 0x
+        ("12345678901234567890123456789012345678901234567890123456789012345", False),  # Too long without 0x
         ("", False),                                                                      # Empty
         ("0x", False),                                                                    # Just 0x
-        ("0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", False), # Invalid hex
+        ("0xGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", False), # Invalid hex with 0x
+        ("GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", False),  # Invalid hex without 0x
     ])
     @pytest.mark.asyncio
     async def test_secret_key_validation(self, command_handlers, mock_message, mock_state, secret_key, should_be_valid):
@@ -172,9 +176,9 @@ class TestSecretKeyValidation:
             mock_state.set_state.assert_called_once_with(RegistrationStates.waiting_for_confirmation)
 
             # Should show success message
-            message.reply.assert_called_once()
-            reply_args = message.reply.call_args
-            response_text = reply_args[0][0]
+            message.answer.assert_called_once()
+            answer_args = message.answer.call_args
+            response_text = answer_args[0][0]
             assert "All Credentials Received" in response_text
         else:
             # Should reject and stay in same state
@@ -182,9 +186,9 @@ class TestSecretKeyValidation:
             mock_state.set_state.assert_not_called()
 
             # Should show error message
-            message.reply.assert_called_once()
-            reply_args = message.reply.call_args
-            response_text = reply_args[0][0]
+            message.answer.assert_called_once()
+            answer_args = message.answer.call_args
+            response_text = answer_args[0][0]
             assert "Invalid private key" in response_text
 
 
@@ -221,9 +225,9 @@ class TestConfirmationValidation:
 
         await command_handlers.process_registration_confirmation(message, mock_state)
 
-        message.reply.assert_called_once()
-        reply_args = message.reply.call_args
-        response_text = reply_args[0][0]
+        message.answer.assert_called_once()
+        answer_args = message.answer.call_args
+        response_text = answer_args[0][0]
 
         if expected_action == "proceed":
             assert "Registration Successful" in response_text
