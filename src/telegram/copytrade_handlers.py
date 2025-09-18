@@ -66,23 +66,23 @@ class CopytradeHandlers:
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="➕ Add Leader",
+                        text="Add Leader",
                         callback_data="copytrade_add_leader"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="📋 View Leaders",
+                        text="View Leaders",
                         callback_data="copytrade_view_subs"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="✏️ Edit Leaders",
+                        text="Edit Leaders",
                         callback_data="copytrade_manage"
                     )
                 ],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             # Build status text
@@ -90,18 +90,20 @@ class CopytradeHandlers:
             total_subs = len(subscriptions)
             active_count = len(active_subs)
 
-            copytrade_text = f"""🏠 Main Menu > 📊 Manage leaders
+            copytrade_text = f"""Main Menu › Manage Leaders
 
 📊 <b>Manage Leaders</b>
 
-<b>Current Status:</b>
+Add and manage the professional traders you want to copy.
+
+<b>Leader Status:</b>
 • Total Leaders: <code>{total_subs}</code>
 • Active: <code>{active_count}</code>
 • Inactive: <code>{total_subs - active_count}</code>
 
-<b>Account Status:</b>
-• API Keys: <code>{'✅ Configured' if user_data.get('encrypted_api_key') else '❌ Not Set'}</code>
-• Wallet: <code>{'✅ Connected' if user_data.get('wallet_address') else '❌ Not Set'}</code>"""
+<b>Account Ready:</b>
+• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Configured'}</code>
+• Wallet: <code>{'Connected' if user_data.get('wallet_address') else 'Not Connected'}</code>"""
 
             await message.reply(copytrade_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -119,14 +121,15 @@ class CopytradeHandlers:
                 # Go directly to custom address entry
                 await state.set_state(LeaderSetupStates.waiting_for_address)
                 await callback.message.edit_text(
-                    "➕ <b>Add Leader</b>\n\n"
-                    "Please send the Hyperliquid wallet address of the trader you want to copy:\n\n"
-                    "<b>Format:</b> <code>0x1234567890abcdef1234567890abcdef12345678</code>\n\n"
-                    "⚠️ <b>Important:</b> Make sure this is a verified trader address.",
+                    "➕ <b>Add New Leader</b>\n\n"
+                    "Enter the Hyperliquid wallet address of the trader you want to copy.\n\n"
+                    "<b>Address Format:</b>\n"
+                    "<code>0x1234567890abcdef1234567890abcdef12345678</code>\n\n"
+                    "⚠️ Make sure this is a verified professional trader address.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="❌ Cancel", callback_data="copytrade_back")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Cancel", callback_data="copytrade_back")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
 
@@ -137,20 +140,22 @@ class CopytradeHandlers:
                 if not subscriptions:
                     await callback.message.edit_text(
                         "📋 <b>Your Leaders</b>\n\n"
-                        "❌ <b>No leaders found</b>\n\n"
+                        "View all traders you are currently copying.\n\n"
+                        "❌ <b>No Leaders Added</b>\n\n"
                         "You haven't added any leaders yet.\n"
                         "Use 'Add Leader' to start copy trading.",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")]
+                            [InlineKeyboardButton(text="← Back to Manage Leaders", callback_data="copytrade_back")]
                         ])
                     )
                 else:
                     # Build subscriptions list
                     subs_text = "📋 <b>Your Leaders</b>\n\n"
+                    subs_text += "All traders you are currently copying:\n\n"
 
                     for i, sub in enumerate(subscriptions, 1):
-                        status = "🟢 Active" if sub.get("is_active") else "🔴 Inactive"
+                        status = "Active" if sub.get("is_active") else "Inactive"
                         leader_addr = sub.get("leader_address", "Unknown")
                         masked_addr = f"{leader_addr[:6]}...{leader_addr[-4:]}" if len(leader_addr) > 10 else leader_addr
                         leader_name = sub.get("leader_name") or "Unknown"
@@ -159,8 +164,8 @@ class CopytradeHandlers:
                         subs_text += f"""<b>{i}. {leader_name}</b>
 • Address: <code>{masked_addr}</code>
 • Copy Ratio: <code>{copy_ratio*100:.1f}%</code>
-• Status: {status}
-• Created: <code>{sub.get('created_at', 'Unknown')}</code>
+• Status: <code>{status}</code>
+• Added: <code>{sub.get('created_at', 'Unknown')}</code>
 
 """
 
@@ -168,7 +173,7 @@ class CopytradeHandlers:
                         subs_text,
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")]
+                            [InlineKeyboardButton(text="← Back to Manage Leaders", callback_data="copytrade_back")]
                         ])
                     )
 
@@ -178,11 +183,12 @@ class CopytradeHandlers:
                 if not subscriptions:
                     await callback.message.edit_text(
                         "✏️ <b>Edit Leaders</b>\n\n"
-                        "❌ <b>No leaders found</b>\n\n"
+                        "Modify settings for your copy trading leaders.\n\n"
+                        "❌ <b>No Leaders Found</b>\n\n"
                         "Add some leaders first to manage them.",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")]
+                            [InlineKeyboardButton(text="← Back to Manage Leaders", callback_data="copytrade_back")]
                         ])
                     )
                 else:
@@ -202,14 +208,14 @@ class CopytradeHandlers:
                         ])
 
                     management_buttons.append([
-                        InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")
+                        InlineKeyboardButton(text="← Back to Manage Leaders", callback_data="copytrade_back")
                     ])
 
                     await callback.message.edit_text(
                         "✏️ <b>Edit Leaders</b>\n\n"
-                        "Select a leader to modify their settings:\n\n"
-                        "🟢 = Active leader\n"
-                        "🔴 = Inactive leader",
+                        "Select a leader to modify their copy trading settings.\n\n"
+                        "🟢 = Active (currently copying)\n"
+                        "🔴 = Inactive (paused)",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=management_buttons)
                     )

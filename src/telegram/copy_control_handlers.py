@@ -65,11 +65,11 @@ class CopyControlHandlers:
             if not user_data:
                 await callback.message.edit_text(
                     "❌ <b>Registration Required</b>\n\n"
-                    "Please register your account first.",
+                    "Create your account before starting copy trading.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                         [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -81,12 +81,12 @@ class CopyControlHandlers:
             if not api_key or not secret_key:
                 await callback.message.edit_text(
                     "❌ <b>API Keys Required</b>\n\n"
-                    "Please configure your API keys first.",
+                    "Configure your API credentials before trading.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="👛 Configure Wallet", callback_data="hub_wallet")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Configure Wallet", callback_data="hub_wallet")],
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -96,12 +96,12 @@ class CopyControlHandlers:
             if not subscriptions:
                 await callback.message.edit_text(
                     "❌ <b>No Leaders Found</b>\n\n"
-                    "Add leaders to copy first.",
+                    "Add professional traders to copy before starting.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="📊 Add Leaders", callback_data="hub_copytrade")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Add Leaders", callback_data="hub_copytrade")],
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -115,9 +115,9 @@ class CopyControlHandlers:
                     "All your subscriptions are already active!",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="📈 View Status", callback_data="hub_status")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="View Status", callback_data="hub_status")],
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -150,9 +150,9 @@ class CopyControlHandlers:
                     f"🔄 <b>Status:</b> Monitoring and copying trades",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="📈 View Status", callback_data="hub_status")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="View Status", callback_data="hub_status")],
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
 
@@ -163,8 +163,8 @@ class CopyControlHandlers:
                     "Unable to activate subscriptions. Please try again.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
 
@@ -175,8 +175,8 @@ class CopyControlHandlers:
                 "Unable to start copy trading. Please try again.",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
             )
 
@@ -190,11 +190,11 @@ class CopyControlHandlers:
             if not user_data:
                 await callback.message.edit_text(
                     "❌ <b>Registration Required</b>\n\n"
-                    "Please register your account first.",
+                    "Create your account before starting copy trading.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                         [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -207,9 +207,9 @@ class CopyControlHandlers:
                     "You don't have any leader subscriptions.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="📊 Add Leaders", callback_data="hub_copytrade")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Add Leaders", callback_data="hub_copytrade")],
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -224,8 +224,8 @@ class CopyControlHandlers:
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                         [InlineKeyboardButton(text="▶️ Start Trading", callback_data="copy_start_confirm")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
                 return
@@ -252,8 +252,8 @@ class CopyControlHandlers:
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                         [InlineKeyboardButton(text="▶️ Start Trading", callback_data="copy_start_confirm")],
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
 
@@ -264,8 +264,8 @@ class CopyControlHandlers:
                     "Unable to stop subscriptions. Please try again.",
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                 )
 
@@ -276,8 +276,8 @@ class CopyControlHandlers:
                 "Unable to stop copy trading. Please try again.",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="Control Room", callback_data="hub_copycontrol")],
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
             )
 
@@ -298,7 +298,7 @@ class CopyControlHandlers:
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="▶️ Resume Trading", callback_data="copy_resume_trading")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
             )
 
@@ -328,7 +328,7 @@ class CopyControlHandlers:
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="⏸️ Pause Trading", callback_data="copy_pause_trading")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
             )
 

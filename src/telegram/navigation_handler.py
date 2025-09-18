@@ -32,26 +32,26 @@ class NavigationHandler:
         keyboard = []
 
         if user_registered:
-            # Core Features (existing functionality)
+            # Core Features
             keyboard.extend([
-                [InlineKeyboardButton(text="📊 Manage leaders", callback_data="hub_copytrade")],
-                [InlineKeyboardButton(text="🔄 Control room", callback_data="hub_copycontrol")],
-                [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
+                [InlineKeyboardButton(text="📊 Manage Leaders", callback_data="hub_copytrade")],
+                [InlineKeyboardButton(text="🎮 Control Room", callback_data="hub_copycontrol")],
+                [InlineKeyboardButton(text="📈 Monitor", callback_data="hub_monitor")],
                 [
-                    InlineKeyboardButton(text="👛 Wallet", callback_data="hub_wallet"),
-                    InlineKeyboardButton(text="⚙️ Settings", callback_data="hub_settings")
+                    InlineKeyboardButton(text="Wallet", callback_data="hub_wallet"),
+                    InlineKeyboardButton(text="Settings", callback_data="hub_settings")
                 ],
             ])
 
             # Quick Actions
             keyboard.append([
-                InlineKeyboardButton(text="❓ Help", callback_data="hub_help")
+                InlineKeyboardButton(text="Help", callback_data="hub_help")
             ])
         else:
-            # Unregistered user - highlight registration
+            # Unregistered user
             keyboard.extend([
                 [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
-                [InlineKeyboardButton(text="❓ Help", callback_data="hub_help")]
+                [InlineKeyboardButton(text="Help", callback_data="hub_help")]
             ])
 
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
@@ -63,15 +63,15 @@ class NavigationHandler:
         # TODO: Backend - maintain separate state: global_trading_paused vs individual leader is_active
 
         if is_trading_paused:
-            toggle_text = "▶️ Resume Trading"
+            toggle_text = "▶️ Resume Copy Trading"
             toggle_callback = "copy_resume_trading"
         else:
-            toggle_text = "⏸️ Pause Trading"
+            toggle_text = "⏸️ Pause Copy Trading"
             toggle_callback = "copy_pause_trading"
 
         keyboard = [
             [InlineKeyboardButton(text=toggle_text, callback_data=toggle_callback)],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ]
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
@@ -79,36 +79,36 @@ class NavigationHandler:
         """Create interactive status menu with actions"""
         keyboard = [
             [InlineKeyboardButton(text="🔄 Refresh", callback_data="status_refresh")],
-            [InlineKeyboardButton(text="📊 View Details", callback_data="status_details")],
-            [InlineKeyboardButton(text="📈 Performance", callback_data="status_performance")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="View Details", callback_data="status_details")],
+            [InlineKeyboardButton(text="Performance", callback_data="status_performance")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ]
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
     def create_breadcrumb_text(self, current_section: str, subsection: str = None) -> str:
         """Create breadcrumb navigation text"""
         breadcrumb_map = {
-            "main": "🏠 Main Menu",
-            "wallet": "🏠 Main Menu > 👛 Wallet",
-            "settings": "🏠 Main Menu > ⚙️ Settings",
-            "copytrade": "🏠 Main Menu > 📊 Manage leaders",
-            "copycontrol": "🏠 Main Menu > 🔄 Control room",
-            "monitor": "🏠 Main Menu > 📊 Monitor",
-            "status": "🏠 Main Menu > 📈 Status",
-            "help": "🏠 Main Menu > ❓ Help",
-            "register": "🏠 Main Menu > 🔐 Register"
+            "main": "Main Menu",
+            "wallet": "Main Menu › Wallet",
+            "settings": "Main Menu › Settings",
+            "copytrade": "Main Menu › Manage Leaders",
+            "copycontrol": "Main Menu › Control Room",
+            "monitor": "Main Menu › Monitor",
+            "status": "Main Menu › Status",
+            "help": "Main Menu › Help",
+            "register": "Main Menu › Register"
         }
 
-        base_breadcrumb = breadcrumb_map.get(current_section, "🏠 Main Menu")
+        base_breadcrumb = breadcrumb_map.get(current_section, "Main Menu")
 
         if subsection:
             subsection_map = {
-                "open_orders": "📋 Open Orders",
-                "open_positions": "📈 Open Positions",
-                "history": "📜 History"
+                "open_orders": "Open Orders",
+                "open_positions": "Open Positions",
+                "history": "Trade History"
             }
             if subsection in subsection_map:
-                return f"{base_breadcrumb} > {subsection_map[subsection]}"
+                return f"{base_breadcrumb} › {subsection_map[subsection]}"
 
         return base_breadcrumb
 
@@ -134,14 +134,17 @@ class NavigationHandler:
 
 Welcome back, {username}!
 
-Copy trades from successful traders automatically."""
+Automatically copy trades from professional traders.
+
+Select an option below to get started."""
             else:
                 welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
 
 Welcome {username}!
 
-Copy trades from successful traders automatically.
-Register to get started."""
+Automatically copy trades from professional traders.
+
+Register your account to begin copy trading."""
 
             await callback.message.edit_text(
                 welcome_text,
@@ -230,14 +233,16 @@ Register to get started."""
         breadcrumb = self.create_breadcrumb_text("wallet")
         wallet_text = f"""{breadcrumb}
 
-👛 <b>Wallet Management</b>
+💰 <b>Wallet Management</b>
 
-Manage your Hyperliquid wallet and API keys securely."""
+Manage your Hyperliquid wallet and API credentials.
+
+Securely store and update your trading keys."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="💰 Check Balance", callback_data="wallet_balance")],
-            [InlineKeyboardButton(text="🔐 Update Keys", callback_data="wallet_update_keys")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="Check Balance", callback_data="wallet_balance")],
+            [InlineKeyboardButton(text="Update API Keys", callback_data="wallet_update_keys")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -270,38 +275,40 @@ Manage your Hyperliquid wallet and API keys securely."""
         # TODO: Backend - add take_profit and stop_loss columns to user_settings table
         # TODO: Backend - update get_user_settings to return take_profit/stop_loss defaults
 
-        # Create settings menu with navigation context (new TP/SL layout)
+        # Create settings menu with navigation context
         breadcrumb = self.create_breadcrumb_text("settings")
         settings_text = f"""{breadcrumb}
 
-⚙️ <b>Settings</b>
+⚙️ <b>Trading Settings</b>
 
-Configure your trading parameters and preferences."""
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text=f"📈 TP: {settings.get('take_profit', 10)}%",
+                    text=f"Take Profit: {settings.get('take_profit', 10)}%",
                     callback_data="settings_take_profit"
                 ),
                 InlineKeyboardButton(
-                    text=f"📉 SL: {settings.get('stop_loss', 5)}%",
+                    text=f"Stop Loss: {settings.get('stop_loss', 5)}%",
                     callback_data="settings_stop_loss"
                 )
             ],
             [
                 InlineKeyboardButton(
-                    text=f"💰 Max Position: ${settings['max_position_size']}",
+                    text=f"Max Position: ${settings['max_position_size']}",
                     callback_data="settings_max_position"
                 )
             ],
             [
                 InlineKeyboardButton(
-                    text=f"🔔 Notifications: {'✅' if settings['notifications_enabled'] else '❌'}",
+                    text=f"Notifications: {'ON' if settings['notifications_enabled'] else 'OFF'}",
                     callback_data="settings_notifications"
                 )
             ],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -334,13 +341,15 @@ Configure your trading parameters and preferences."""
 
 📊 <b>Manage Leaders</b>
 
-Manage the traders you want to copy and their settings."""
+Add and manage the professional traders you want to copy.
+
+Configure copy ratios and monitor leader performance."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="➕ Add Leader", callback_data="copytrade_add_leader")],
-            [InlineKeyboardButton(text="📋 View Leaders", callback_data="copytrade_view_subs")],
-            [InlineKeyboardButton(text="✏️ Edit Leaders", callback_data="copytrade_manage")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="Add Leader", callback_data="copytrade_add_leader")],
+            [InlineKeyboardButton(text="View Leaders", callback_data="copytrade_view_subs")],
+            [InlineKeyboardButton(text="Edit Leaders", callback_data="copytrade_manage")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -395,14 +404,14 @@ Manage the traders you want to copy and their settings."""
 
         copycontrol_text = f"""{breadcrumb}
 
-🔄 <b>Control Room</b>
+🎮 <b>Control Room</b>
 
-Control your copy trading operations.
+Start, stop, and control your copy trading operations.
 
 {leader_status}
 {trading_status}
 
-<i>Note: Pause/Resume affects copying without changing your leader settings.</i>"""
+Pause/Resume affects copying without changing leader settings."""
 
         await callback.message.edit_text(
             copycontrol_text,
@@ -438,15 +447,17 @@ Control your copy trading operations.
         breadcrumb = self.create_breadcrumb_text("monitor")
         monitor_text = f"""{breadcrumb}
 
-📊 <b>Monitor</b>
+📈 <b>Trading Monitor</b>
 
-View your trading activity and performance."""
+Track your orders, positions, and trading performance.
+
+View real-time trading activity and trade history."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="📋 Open Orders", callback_data="monitor_open_orders")],
-            [InlineKeyboardButton(text="📈 Open Positions", callback_data="monitor_open_positions")],
-            [InlineKeyboardButton(text="📜 History", callback_data="monitor_history")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="Open Orders", callback_data="monitor_open_orders")],
+            [InlineKeyboardButton(text="Open Positions", callback_data="monitor_open_positions")],
+            [InlineKeyboardButton(text="Trade History", callback_data="monitor_history")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -466,16 +477,16 @@ View your trading activity and performance."""
 
 📋 <b>Open Orders</b>
 
-Your current pending orders.
+View all pending orders waiting for execution.
 
-⚠️ <b>Coming Soon!</b>
+⚠️ <b>Feature In Development</b>
 
-Order monitoring functionality will be available in a future update."""
+Order monitoring will be available in the next update."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_open_orders")],
-            [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Monitor", callback_data="hub_monitor")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -495,16 +506,16 @@ Order monitoring functionality will be available in a future update."""
 
 📈 <b>Open Positions</b>
 
-Your current active positions.
+View all active trading positions and P&L.
 
-⚠️ <b>Coming Soon!</b>
+⚠️ <b>Feature In Development</b>
 
-Position monitoring functionality will be available in a future update."""
+Position monitoring will be available in the next update."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_open_positions")],
-            [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Monitor", callback_data="hub_monitor")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -524,18 +535,18 @@ Position monitoring functionality will be available in a future update."""
         breadcrumb = self.create_breadcrumb_text("monitor", "history")
         history_text = f"""{breadcrumb}
 
-📜 <b>History</b>
+📜 <b>Trade History</b>
 
-Your completed trades and performance.
+View completed trades, profits, and performance metrics.
 
-⚠️ <b>Coming Soon!</b>
+⚠️ <b>Feature In Development</b>
 
-Trade history functionality will be available in a future update."""
+Trade history will be available in the next update."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_history")],
-            [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Monitor", callback_data="hub_monitor")],
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -573,23 +584,27 @@ Trade history functionality will be available in a future update."""
 
             status_text = f"""{breadcrumb}
 
-📈 <b>Trading Status</b>
+📈 <b>Account Status</b>
 
-<b>Account:</b> {"✅ Active" if user_data.get("is_active") else "❌ Inactive"}
-<b>Registered:</b> {user_data.get("created_at", "Unknown")}
-<b>Leaders:</b> {active_leaders}/{total_leaders} active
-<b>Copy Trading:</b> {"🟢 Running" if active_leaders > 0 else "🔴 Stopped"}
+Overview of your trading account and copy trading activity.
 
-<b>System Status:</b> ✅ All systems operational"""
+<b>Account:</b> {'Active' if user_data.get("is_active") else 'Inactive'}
+<b>Registration:</b> {user_data.get("created_at", "Unknown")}
+<b>Active Leaders:</b> {active_leaders} of {total_leaders}
+<b>Copy Trading:</b> {'Running' if active_leaders > 0 else 'Stopped'}
+
+<b>System:</b> All services operational"""
 
         except Exception as e:
             logger.error("Status retrieval error", user_id=user_id, error=str(e))
             status_text = f"""{breadcrumb}
 
-📈 <b>Trading Status</b>
+📈 <b>Account Status</b>
 
-<b>Account:</b> ✅ Registered
-<b>System Status:</b> ⚠️ Status temporarily unavailable"""
+Overview of your trading account and copy trading activity.
+
+<b>Account:</b> Registered
+<b>System:</b> Status temporarily unavailable"""
 
         await callback.message.edit_text(
             status_text,
@@ -603,26 +618,28 @@ Trade history functionality will be available in a future update."""
 
         help_text = f"""{breadcrumb}
 
-❓ <b>Help - Copy Trading Bot</b>
+❓ <b>Help & Getting Started</b>
 
-<b>Getting Started:</b>
-1. 🔐 Register your account with API keys
-2. ⚙️ Configure risk management settings
-3. 📊 Add leaders to copy
-4. 🔄 Start copy trading
+Learn how to use the copy trading bot effectively.
+
+<b>Quick Start Guide:</b>
+1. Register your account with API credentials
+2. Configure risk management settings
+3. Add professional traders to copy
+4. Start copy trading operations
 
 <b>Main Features:</b>
 • <b>Wallet:</b> Manage API keys and check balance
-• <b>Settings:</b> Configure risk parameters
-• <b>Copy Trading:</b> Add and manage leaders
-• <b>Copy Control:</b> Start/stop trading operations
-• <b>Status:</b> Monitor your trading activity
+• <b>Settings:</b> Configure risk and trading parameters
+• <b>Manage Leaders:</b> Add and configure traders to copy
+• <b>Control Room:</b> Start/stop copy trading operations
+• <b>Monitor:</b> Track trading activity and performance
 
-<b>Support:</b> Bot is in development mode."""
+<b>Status:</b> Bot is in development mode."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(
@@ -655,18 +672,20 @@ Trade history functionality will be available in a future update."""
 
 🔐 <b>Account Registration</b>
 
-Create your account to start copy trading with secure API key storage.
+Create your account to start copy trading with secure credentials.
 
-<b>What you'll need:</b>
+Your API keys will be encrypted and stored securely.
+
+<b>Required Information:</b>
 • Hyperliquid wallet address
-• API key
-• Secret key
+• Trading API key
+• API secret key
 
-<b>Ready to start?</b>"""
+Ready to create your account?"""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="▶️ Start Registration", callback_data="reg_start_flow")],
-            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
         ])
 
         await callback.message.edit_text(

@@ -67,39 +67,41 @@ class SettingsHandlers:
             # TODO: Backend - add take_profit and stop_loss columns to user_settings table
             # TODO: Backend - update get_user_settings to return take_profit/stop_loss defaults
 
-            # Create inline keyboard for new settings layout: TP/SL side by side, then max position, then notifications
+            # Create inline keyboard for settings layout
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=f"📈 TP: {settings.get('take_profit', 10)}%",
+                        text=f"Take Profit: {settings.get('take_profit', 10)}%",
                         callback_data="settings_take_profit"
                     ),
                     InlineKeyboardButton(
-                        text=f"📉 SL: {settings.get('stop_loss', 5)}%",
+                        text=f"Stop Loss: {settings.get('stop_loss', 5)}%",
                         callback_data="settings_stop_loss"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"💰 Max Position: ${settings['max_position_size']}",
+                        text=f"Max Position: ${settings['max_position_size']}",
                         callback_data="settings_max_position"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"🔔 Notifications: {'✅' if settings['notifications_enabled'] else '❌'}",
+                        text=f"Notifications: {'ON' if settings['notifications_enabled'] else 'OFF'}",
                         callback_data="settings_notifications"
                     )
                 ],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             breadcrumb = self.navigation_handler.create_breadcrumb_text("settings")
             settings_text = f"""{breadcrumb}
 
-⚙️ <b>Settings</b>
+⚙️ <b>Trading Settings</b>
 
-Configure your trading parameters and preferences."""
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
 
             await message.reply(settings_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -123,13 +125,14 @@ Configure your trading parameters and preferences."""
                         InlineKeyboardButton(text="10%", callback_data="settings_tp_10"),
                         InlineKeyboardButton(text="20%", callback_data="settings_tp_20")
                     ],
-                    [InlineKeyboardButton(text="✏️ Custom", callback_data="settings_tp_custom")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="Custom Value", callback_data="settings_tp_custom")],
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
-                    "📈 <b>Take Profit</b>\n\n"
-                    "Choose your take profit percentage or enter a custom value:",
+                    "📈 <b>Take Profit Setting</b>\n\n"
+                    "Select your take profit percentage or enter a custom value.\n\n"
+                    "This sets automatic profit-taking when trades reach the target.",
                     parse_mode="HTML",
                     reply_markup=tp_keyboard
                 )
@@ -142,13 +145,14 @@ Configure your trading parameters and preferences."""
                         InlineKeyboardButton(text="10%", callback_data="settings_sl_10"),
                         InlineKeyboardButton(text="20%", callback_data="settings_sl_20")
                     ],
-                    [InlineKeyboardButton(text="✏️ Custom", callback_data="settings_sl_custom")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="Custom Value", callback_data="settings_sl_custom")],
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
-                    "📉 <b>Stop Loss</b>\n\n"
-                    "Choose your stop loss percentage or enter a custom value:",
+                    "📉 <b>Stop Loss Setting</b>\n\n"
+                    "Select your stop loss percentage or enter a custom value.\n\n"
+                    "This sets automatic loss-cutting when trades move against you.",
                     parse_mode="HTML",
                     reply_markup=sl_keyboard
                 )
@@ -158,12 +162,13 @@ Configure your trading parameters and preferences."""
                 if value == "custom":
                     await state.set_state(SettingsStates.waiting_for_take_profit)
                     cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                     await callback.message.edit_text(
                         "📈 <b>Custom Take Profit</b>\n\n"
-                        "Enter your take profit percentage (1-100):\n"
-                        "Example: 15",
+                        "Enter your custom take profit percentage (1-100).\n\n"
+                        "Example: 15 (for 15% profit target)\n\n"
+                        "Type your percentage value:",
                         parse_mode="HTML",
                         reply_markup=cancel_keyboard
                     )
@@ -179,12 +184,13 @@ Configure your trading parameters and preferences."""
                 if value == "custom":
                     await state.set_state(SettingsStates.waiting_for_stop_loss)
                     cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
                     await callback.message.edit_text(
                         "📉 <b>Custom Stop Loss</b>\n\n"
-                        "Enter your stop loss percentage (1-100):\n"
-                        "Example: 8",
+                        "Enter your custom stop loss percentage (1-100).\n\n"
+                        "Example: 8 (for 8% loss limit)\n\n"
+                        "Type your percentage value:",
                         parse_mode="HTML",
                         reply_markup=cancel_keyboard
                     )
@@ -199,13 +205,15 @@ Configure your trading parameters and preferences."""
                 await state.set_state(SettingsStates.waiting_for_max_position_size)
 
                 cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
                     "💰 <b>Max Position Size</b>\n\n"
-                    "Enter the maximum position size in USD:\n"
-                    "Example: 1000",
+                    "Set the maximum position size for copy trades.\n\n"
+                    "Enter the maximum USD amount per position:\n"
+                    "Example: 1000 (for $1,000 max per trade)\n\n"
+                    "Type your amount:",
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard
                 )
@@ -245,35 +253,37 @@ Configure your trading parameters and preferences."""
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=f"📈 TP: {settings.get('take_profit', 10)}%",
+                        text=f"Take Profit: {settings.get('take_profit', 10)}%",
                         callback_data="settings_take_profit"
                     ),
                     InlineKeyboardButton(
-                        text=f"📉 SL: {settings.get('stop_loss', 5)}%",
+                        text=f"Stop Loss: {settings.get('stop_loss', 5)}%",
                         callback_data="settings_stop_loss"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"💰 Max Position: ${settings['max_position_size']}",
+                        text=f"Max Position: ${settings['max_position_size']}",
                         callback_data="settings_max_position"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"🔔 Notifications: {'✅' if settings['notifications_enabled'] else '❌'}",
+                        text=f"Notifications: {'ON' if settings['notifications_enabled'] else 'OFF'}",
                         callback_data="settings_notifications"
                     )
                 ],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             breadcrumb = self.navigation_handler.create_breadcrumb_text("settings")
             settings_text = f"""{breadcrumb}
 
-⚙️ <b>Settings</b>
+⚙️ <b>Trading Settings</b>
 
-Configure your trading parameters and preferences."""
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
 
             await message.edit_text(settings_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -301,7 +311,7 @@ Configure your trading parameters and preferences."""
 
             # Create keyboard to go back to settings
             back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             await message.reply(
@@ -338,7 +348,7 @@ Configure your trading parameters and preferences."""
 
             # Create keyboard to go back to settings
             back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             await message.reply(
@@ -378,7 +388,7 @@ Configure your trading parameters and preferences."""
 
             # Create keyboard to go back to settings
             back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             await message.reply(

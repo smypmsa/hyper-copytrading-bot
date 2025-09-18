@@ -110,22 +110,24 @@ class BasicHandlers:
             # Create interactive status menu
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="🔄 Refresh", callback_data="status_refresh")],
-                [InlineKeyboardButton(text="📊 View Details", callback_data="status_details")],
-                [InlineKeyboardButton(text="📈 Performance", callback_data="status_performance")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="View Details", callback_data="status_details")],
+                [InlineKeyboardButton(text="Performance", callback_data="status_performance")],
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             breadcrumb = self.navigation_handler.create_breadcrumb_text("status")
             status_text = f"""{breadcrumb}
 
-📈 <b>Trading Status</b> ⚡ <i>Refreshed</i>
+📈 <b>Account Status</b> ⚡ <i>Refreshed</i>
 
-<b>Account:</b> {"✅ Active" if user_data.get("is_active") else "❌ Inactive"}
-<b>Registered:</b> {user_data.get("created_at", "Unknown")}
-<b>Leaders:</b> {active_leaders}/{total_leaders} active
-<b>Copy Trading:</b> {"🟢 Running" if active_leaders > 0 else "🔴 Stopped"}
+Overview of your trading account and copy trading activity.
 
-<b>System Status:</b> ✅ All systems operational"""
+<b>Account:</b> {'Active' if user_data.get("is_active") else 'Inactive'}
+<b>Registration:</b> {user_data.get("created_at", "Unknown")}
+<b>Active Leaders:</b> {active_leaders} of {total_leaders}
+<b>Copy Trading:</b> {'Running' if active_leaders > 0 else 'Stopped'}
+
+<b>System:</b> All services operational"""
 
             await callback.message.edit_text(status_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -169,34 +171,36 @@ class BasicHandlers:
             else:
                 masked_address = wallet_addr
 
-            details_text = f"""🏠 Main Menu > 📈 Status > 📊 Details
+            details_text = f"""Main Menu › Status › Details
 
-📊 <b>Detailed Status</b>
+📊 <b>Detailed Account Status</b>
+
+Complete overview of your account configuration and settings.
 
 <b>Account Information:</b>
 • Telegram ID: <code>{user_data.get('telegram_id')}</code>
 • Username: <code>{user_data.get('username', 'Not set')}</code>
 • Wallet: <code>{masked_address}</code>
 • Registration: <code>{user_data.get('created_at', 'Unknown')}</code>
-• Status: <code>{'✅ Active' if user_data.get('is_active') else '❌ Inactive'}</code>
+• Status: <code>{'Active' if user_data.get('is_active') else 'Inactive'}</code>
 
 <b>API Configuration:</b>
-• API Key: <code>{'✅ Set' if user_data.get('encrypted_api_key') else '❌ Not Set'}</code>
-• Secret Key: <code>{'✅ Set' if user_data.get('encrypted_secret_key') else '❌ Not Set'}</code>
+• API Key: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Configured'}</code>
+• Secret Key: <code>{'Configured' if user_data.get('encrypted_secret_key') else 'Not Configured'}</code>
 
-<b>Copy Trading:</b>
+<b>Copy Trading Status:</b>
 • Total Leaders: <code>{total_leaders}</code>
 • Active Leaders: <code>{active_leaders}</code>
-• Status: <code>{'🟢 Running' if active_leaders > 0 else '🔴 Stopped'}</code>
+• Trading Status: <code>{'Running' if active_leaders > 0 else 'Stopped'}</code>
 
-<b>Risk Settings:</b>
-• Max Position: <code>${settings.get('max_position_size', 'Not set')}</code>
-• Max Daily Loss: <code>${settings.get('max_daily_loss', 'Not set')}</code>
-• Max Leverage: <code>{settings.get('max_leverage', 'Not set')}x</code>"""
+<b>Risk Management:</b>
+• Max Position: <code>${settings.get('max_position_size', 'Not configured')}</code>
+• Max Daily Loss: <code>${settings.get('max_daily_loss', 'Not configured')}</code>
+• Max Leverage: <code>{settings.get('max_leverage', 'Not configured')}x</code>"""
 
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="↩️ Back to Status", callback_data="status_refresh")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Back to Status", callback_data="status_refresh")],
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             await callback.message.edit_text(details_text, parse_mode="HTML", reply_markup=keyboard)
@@ -208,15 +212,17 @@ class BasicHandlers:
     async def _show_status_performance(self, callback: CallbackQuery):
         """Show performance information"""
         await callback.message.edit_text(
-            """🏠 Main Menu > 📈 Status > 📈 Performance
+            """Main Menu › Status › Performance
 
-📈 <b>Performance Overview</b>
+📈 <b>Performance Analytics</b>
 
-⚠️ <b>Coming Soon!</b>
+Track your copy trading performance and analyze results.
 
-Performance metrics and analytics will be available in a future update.
+⚠️ <b>Feature In Development</b>
 
-<b>Planned Features:</b>
+Performance analytics will be available in the next update.
+
+<b>Coming Features:</b>
 • Portfolio performance tracking
 • Copy trading profit/loss analysis
 • Leader performance comparison
@@ -224,8 +230,8 @@ Performance metrics and analytics will be available in a future update.
 • Trade execution statistics""",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="↩️ Back to Status", callback_data="status_refresh")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Back to Status", callback_data="status_refresh")],
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
         )
 
@@ -594,9 +600,9 @@ Type <b>CONFIRM</b> to complete registration or <b>CANCEL</b> to abort:"""
             # Create interactive status menu
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="🔄 Refresh", callback_data="status_refresh")],
-                [InlineKeyboardButton(text="📊 View Details", callback_data="status_details")],
-                [InlineKeyboardButton(text="📈 Performance", callback_data="status_performance")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="View Details", callback_data="status_details")],
+                [InlineKeyboardButton(text="Performance", callback_data="status_performance")],
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             breadcrumb = self.navigation_handler.create_breadcrumb_text("status")

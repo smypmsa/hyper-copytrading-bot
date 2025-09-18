@@ -57,9 +57,9 @@ class WalletHandlers:
 
             # Create inline keyboard for wallet menu with hub navigation
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="💰 Check Balance", callback_data="wallet_balance")],
-                [InlineKeyboardButton(text="🔐 Update API Keys", callback_data="wallet_update_keys")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="Check Balance", callback_data="wallet_balance")],
+                [InlineKeyboardButton(text="Update API Keys", callback_data="wallet_update_keys")],
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             # Mask wallet address for security
@@ -69,15 +69,17 @@ class WalletHandlers:
             else:
                 masked_address = wallet_addr
 
-            wallet_text = f"""🏠 Main Menu > 👛 Wallet
+            wallet_text = f"""Main Menu › Wallet
 
-👛 <b>Wallet Management</b>
+💰 <b>Wallet Management</b>
 
-<b>Current Wallet:</b>
+Manage your Hyperliquid wallet and API credentials.
+
+<b>Wallet Information:</b>
 • Address: <code>{masked_address}</code>
 • Registration: <code>{user_data.get('created_at', 'Unknown')}</code>
 • Status: <code>{'Active' if user_data.get('is_active') else 'Inactive'}</code>
-• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Set'}</code>
+• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Configured'}</code>
 
 Select an option below:"""
 
@@ -119,8 +121,8 @@ Select an option below:"""
 • Encryption: <code>{'✅ Active' if user_data.get('encryption_salt') else '❌ None'}</code>"""
 
                 back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="← Back to Wallet", callback_data="wallet_back")],
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
@@ -134,18 +136,19 @@ Select an option below:"""
 
                 # Create keyboard with cancel option
                 cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
-                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
-                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    [InlineKeyboardButton(text="Cancel", callback_data="wallet_cancel_update")],
+                    [InlineKeyboardButton(text="← Back to Wallet", callback_data="wallet_back")],
+                    [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
                     "🔐 <b>Update API Keys</b>\n\n"
-                    "⚠️ <b>Warning:</b> This will replace your current API keys.\n\n"
+                    "Replace your current API keys with new credentials.\n\n"
+                    "⚠️ <b>Warning:</b> This will overwrite existing keys.\n\n"
                     "Please enter your new Hyperliquid API key:\n"
-                    "• Can start with or without '0x' (we'll add it automatically)\n"
+                    "• Format: Can include or omit '0x' prefix\n"
                     "• Example: 1234567890abcdef... or 0x1234567890abcdef...\n\n"
-                    "Or use the buttons below to cancel:",
+                    "Use the buttons below to cancel if needed.",
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard
                 )
@@ -157,8 +160,8 @@ Select an option below:"""
                     # This would require integration with HyperliquidClient
                     # For now, show a placeholder message
                     back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="← Back to Wallet", callback_data="wallet_back")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
 
                     await callback.message.edit_text(
@@ -183,15 +186,16 @@ Select an option below:"""
                     secret_key = await self.db.get_user_secret_key(user_id)
 
                     back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        [InlineKeyboardButton(text="← Back to Wallet", callback_data="wallet_back")],
+                        [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
                     ])
 
                     if not api_key or not secret_key:
                         await callback.message.edit_text(
                             "🔍 <b>Connection Test</b>\n\n"
-                            "❌ <b>API keys not configured</b>\n\n"
-                            "Please set up your API keys first using the 'Update API Keys' option.",
+                            "Test connectivity with Hyperliquid trading API.\n\n"
+                            "❌ <b>API Keys Not Configured</b>\n\n"
+                            "Configure your API keys first using 'Update API Keys'.",
                             parse_mode="HTML",
                             reply_markup=back_keyboard
                         )
@@ -200,10 +204,11 @@ Select an option below:"""
                         # Real implementation would test actual API connection
                         await callback.message.edit_text(
                             "🔍 <b>Connection Test</b>\n\n"
-                            "✅ <b>API keys are configured</b>\n\n"
-                            "Your encrypted API keys are stored securely.\n"
-                            "Real-time connection testing will be available soon.\n\n"
-                            "<i>This feature will test your actual Hyperliquid API connection.</i>",
+                            "Test connectivity with Hyperliquid trading API.\n\n"
+                            "✅ <b>API Keys Configured</b>\n\n"
+                            "Your encrypted API keys are stored securely.\n\n"
+                            "⚠️ <b>Feature In Development</b>\n"
+                            "Real-time connection testing will be available soon.",
                             parse_mode="HTML",
                             reply_markup=back_keyboard
                         )
@@ -239,17 +244,17 @@ Select an option below:"""
                     if success:
                         # Show success message and return to wallet menu
                         back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                            [InlineKeyboardButton(text="← Back to Wallet", callback_data="wallet_back")]
                         ])
 
                         await callback.message.edit_text(
-                            "✅ <b>API Keys Updated Successfully!</b>\n\n"
+                            "✅ <b>API Keys Updated Successfully</b>\n\n"
                             "Your new API keys have been encrypted and stored securely.\n\n"
                             "You can now:\n"
-                            "• Test the connection using 'Test Connection'\n"
+                            "• Test connection using 'Test Connection'\n"
                             "• Check your account balance\n"
-                            "• Start copy trading\n\n"
-                            "<i>All your credentials are encrypted with military-grade security.</i>",
+                            "• Start copy trading operations\n\n"
+                            "All credentials are encrypted with enterprise-grade security.",
                             parse_mode="HTML",
                             reply_markup=back_keyboard
                         )
@@ -279,17 +284,17 @@ Select an option below:"""
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="💰 Check Balance",
+                        text="Check Balance",
                         callback_data="wallet_balance"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="🔐 Update API Keys",
+                        text="Update API Keys",
                         callback_data="wallet_update_keys"
                     )
                 ],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
             ])
 
             # Mask wallet address for security
@@ -299,13 +304,15 @@ Select an option below:"""
             else:
                 masked_address = wallet_addr
 
-            wallet_text = f"""👛 <b>Wallet Management</b>
+            wallet_text = f"""💰 <b>Wallet Management</b>
 
-<b>Current Wallet:</b>
+Manage your Hyperliquid wallet and API credentials.
+
+<b>Wallet Information:</b>
 • Address: <code>{masked_address}</code>
 • Registration: <code>{user_data.get('created_at', 'Unknown')}</code>
 • Status: <code>{'Active' if user_data.get('is_active') else 'Inactive'}</code>
-• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Set'}</code>
+• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Configured'}</code>
 
 Select an option below:"""
 
