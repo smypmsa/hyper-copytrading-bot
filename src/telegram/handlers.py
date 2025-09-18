@@ -65,6 +65,8 @@ class CommandHandlers:
         self.router.message.register(self.handle_settings, Command("settings"))
         self.router.message.register(self.handle_wallet, Command("wallet"))
         self.router.message.register(self.handle_copytrade, Command("copytrade"))
+        self.router.message.register(self.handle_copy_start, Command("copy_start"))
+        self.router.message.register(self.handle_copy_stop, Command("copy_stop"))
 
         # Registration flow states
         self.router.message.register(
@@ -1487,6 +1489,162 @@ Type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:"""
             logger.error("Process leader confirmation error", user_id=user_id, error=str(e))
             await message.reply("❌ Error processing confirmation. Please try again later.")
             await state.clear()
+
+    async def handle_copy_start(self, message: Message):
+        """Handle /copy_start command to activate copy trading"""
+        user_id = message.from_user.id
+
+        try:
+            # Check if user is registered
+            user_data = await self.db.get_user(user_id)
+            if not user_data:
+                await message.reply("❌ Please register first using /register")
+                return
+
+            # Check if API keys are configured
+            if not user_data.get('encrypted_api_key') or not user_data.get('encrypted_secret_key'):
+                await message.reply(
+                    "❌ <b>API Keys Required</b>\n\n"
+                    "You need to configure your Hyperliquid API keys before starting copy trading.\n"
+                    "Use /wallet to set up your API keys.",
+                    parse_mode="HTML"
+                )
+                return
+
+            # Get user subscriptions
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+
+            if not subscriptions:
+                await message.reply(
+                    "❌ <b>No Leaders Found</b>\n\n"
+                    "You haven't subscribed to any leaders yet.\n"
+                    "Use /copytrade to add leaders to follow.",
+                    parse_mode="HTML"
+                )
+                return
+
+            # Count active and inactive subscriptions
+            active_subs = [sub for sub in subscriptions if sub.get("is_active")]
+            inactive_subs = [sub for sub in subscriptions if not sub.get("is_active")]
+
+            if not inactive_subs:
+                await message.reply(
+                    "✅ <b>Copy Trading Already Active</b>\n\n"
+                    f"All {len(active_subs)} of your subscriptions are already active.\n\n"
+                    "<b>Active Leaders:</b>\n" +
+                    "\n".join([f"• {sub.get('leader_name', 'Unknown')} ({sub.get('copy_ratio', 0)*100:.1f}%)"
+                              for sub in active_subs[:5]]) +
+                    ("\n• ..." if len(active_subs) > 5 else "") +
+                    "\n\nUse /copytrade to manage your subscriptions.",
+                    parse_mode="HTML"
+                )
+                return
+
+            # Activate all inactive subscriptions
+            activated_count = 0
+            for sub in inactive_subs:
+                try:
+                    success = await self.db.toggle_subscription_status(sub.get("id"), True)
+                    if success:
+                        activated_count += 1
+                except Exception as e:
+                    logger.error("Failed to activate subscription", sub_id=sub.get("id"), error=str(e))
+
+            # Build response message
+            if activated_count > 0:
+                success_text = f"✅ <b>Copy Trading Started!</b>\n\n"
+                success_text += f"Activated {activated_count} subscription{'s' if activated_count != 1 else ''}.\n\n"
+
+                success_text += "<b>Now Active:</b>\n"
+                all_active = [sub for sub in subscriptions if sub.get("is_active")] + inactive_subs[:activated_count]
+                for sub in all_active[:5]:
+                    leader_name = sub.get('leader_name', 'Unknown')
+                    copy_ratio = sub.get('copy_ratio', 0) * 100
+                    success_text += f"• {leader_name} ({copy_ratio:.1f}%)\n"
+
+                if len(all_active) > 5:
+                    success_text += f"• ... and {len(all_active) - 5} more\n"
+
+                success_text += f"\n🔄 <b>Status:</b> Copy trading is now active for {len(all_active)} leader{'s' if len(all_active) != 1 else ''}."
+
+                await message.reply(success_text, parse_mode="HTML")
+            else:
+                await message.reply("❌ Failed to activate any subscriptions. Please try again later.")
+
+        except Exception as e:
+            logger.error("Copy start command error", user_id=user_id, error=str(e))
+            await message.reply("❌ Unable to start copy trading. Please try again later.")
+
+    async def handle_copy_stop(self, message: Message):
+        """Handle /copy_stop command to deactivate copy trading"""
+        user_id = message.from_user.id
+
+        try:
+            # Check if user is registered
+            user_data = await self.db.get_user(user_id)
+            if not user_data:
+                await message.reply("❌ Please register first using /register")
+                return
+
+            # Get user subscriptions
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+
+            if not subscriptions:
+                await message.reply(
+                    "❌ <b>No Subscriptions Found</b>\n\n"
+                    "You don't have any leader subscriptions.\n"
+                    "Use /copytrade to add leaders to follow.",
+                    parse_mode="HTML"
+                )
+                return
+
+            # Count active and inactive subscriptions
+            active_subs = [sub for sub in subscriptions if sub.get("is_active")]
+            inactive_subs = [sub for sub in subscriptions if not sub.get("is_active")]
+
+            if not active_subs:
+                await message.reply(
+                    "⏸️ <b>Copy Trading Already Stopped</b>\n\n"
+                    f"All {len(inactive_subs)} of your subscriptions are already inactive.\n\n"
+                    "Use /copy_start to resume copy trading or /copytrade to manage subscriptions.",
+                    parse_mode="HTML"
+                )
+                return
+
+            # Deactivate all active subscriptions
+            deactivated_count = 0
+            for sub in active_subs:
+                try:
+                    success = await self.db.toggle_subscription_status(sub.get("id"), False)
+                    if success:
+                        deactivated_count += 1
+                except Exception as e:
+                    logger.error("Failed to deactivate subscription", sub_id=sub.get("id"), error=str(e))
+
+            # Build response message
+            if deactivated_count > 0:
+                stop_text = f"⏸️ <b>Copy Trading Stopped!</b>\n\n"
+                stop_text += f"Deactivated {deactivated_count} subscription{'s' if deactivated_count != 1 else ''}.\n\n"
+
+                stop_text += "<b>Stopped Leaders:</b>\n"
+                for sub in active_subs[:5]:
+                    leader_name = sub.get('leader_name', 'Unknown')
+                    copy_ratio = sub.get('copy_ratio', 0) * 100
+                    stop_text += f"• {leader_name} ({copy_ratio:.1f}%)\n"
+
+                if len(active_subs) > 5:
+                    stop_text += f"• ... and {len(active_subs) - 5} more\n"
+
+                stop_text += f"\n⏸️ <b>Status:</b> Copy trading is now stopped for all leaders.\n"
+                stop_text += f"💡 Use /copy_start to resume when ready."
+
+                await message.reply(stop_text, parse_mode="HTML")
+            else:
+                await message.reply("❌ Failed to stop any subscriptions. Please try again later.")
+
+        except Exception as e:
+            logger.error("Copy stop command error", user_id=user_id, error=str(e))
+            await message.reply("❌ Unable to stop copy trading. Please try again later.")
 
     def get_router(self) -> Router:
         """Get the configured router"""
