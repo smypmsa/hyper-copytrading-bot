@@ -150,12 +150,21 @@ Select an option below:"""
 
             elif action == "update_keys":
                 await state.set_state(WalletStates.waiting_for_new_api_key)
-                await callback.message.edit_text(
+
+                # Create keyboard with cancel option
+                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
+                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                ])
+
+                await callback.message.answer(
                     "🔐 <b>Update API Keys</b>\n\n"
                     "⚠️ <b>Warning:</b> This will replace your current API keys.\n\n"
                     "Please enter your new Hyperliquid API key:\n"
-                    "Example: 0x1234567890abcdef...",
-                    parse_mode="HTML"
+                    "Example: 0x1234567890abcdef...\n\n"
+                    "Or use the buttons below to cancel:",
+                    parse_mode="HTML",
+                    reply_markup=cancel_keyboard
                 )
 
             elif action == "balance":
@@ -164,16 +173,18 @@ Select an option below:"""
                 try:
                     # This would require integration with HyperliquidClient
                     # For now, show a placeholder message
-                    await callback.message.edit_text(
+                    back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                    ])
+
+                    await callback.message.answer(
                         "💰 <b>Account Balance</b>\n\n"
                         "⚠️ <b>Feature coming soon!</b>\n\n"
                         "Balance checking requires integration with your wallet.\n"
                         "Make sure your API keys are properly configured.\n\n"
                         "<i>This feature will show your real-time account balance and positions.</i>",
                         parse_mode="HTML",
-                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
-                        ])
+                        reply_markup=back_keyboard
                     )
                 except Exception as e:
                     logger.error("Balance check error", user_id=user_id, error=str(e))
@@ -187,35 +198,40 @@ Select an option below:"""
                     api_key = await self.db.get_user_api_key(user_id)
                     secret_key = await self.db.get_user_secret_key(user_id)
 
+                    back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                    ])
+
                     if not api_key or not secret_key:
-                        await callback.message.edit_text(
+                        await callback.message.answer(
                             "🔍 <b>Connection Test</b>\n\n"
                             "❌ <b>API keys not configured</b>\n\n"
                             "Please set up your API keys first using the 'Update API Keys' option.",
                             parse_mode="HTML",
-                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
-                            ])
+                            reply_markup=back_keyboard
                         )
                     else:
                         # For now, just show that keys are configured
                         # Real implementation would test actual API connection
-                        await callback.message.edit_text(
+                        await callback.message.answer(
                             "🔍 <b>Connection Test</b>\n\n"
                             "✅ <b>API keys are configured</b>\n\n"
                             "Your encrypted API keys are stored securely.\n"
                             "Real-time connection testing will be available soon.\n\n"
                             "<i>This feature will test your actual Hyperliquid API connection.</i>",
                             parse_mode="HTML",
-                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
-                            ])
+                            reply_markup=back_keyboard
                         )
                 except Exception as e:
                     logger.error("Connection test error", user_id=user_id, error=str(e))
                     await callback.answer("❌ Connection test failed")
 
             elif action == "back":
+                await self._show_wallet_menu(callback.message, user_id)
+
+            elif action == "cancel_update":
+                await state.clear()
+                await callback.answer("API key update cancelled")
                 await self._show_wallet_menu(callback.message, user_id)
 
             await callback.answer()
@@ -294,11 +310,19 @@ Select an option below:"""
             await state.update_data(new_api_key=api_key)
             await state.set_state(WalletStates.waiting_for_new_secret_key)
 
+            # Create keyboard with cancel option
+            cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
+                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+            ])
+
             await message.reply(
                 "🔐 <b>New Secret Key</b>\n\n"
                 "Now please enter your Hyperliquid secret key:\n"
-                "Example: 0xabcdef1234567890...",
-                parse_mode="HTML"
+                "Example: 0xabcdef1234567890...\n\n"
+                "Or use the buttons below to cancel:",
+                parse_mode="HTML",
+                reply_markup=cancel_keyboard
             )
 
         except Exception as e:
@@ -323,6 +347,10 @@ Select an option below:"""
             await state.set_state(WalletStates.waiting_for_wallet_confirmation)
 
             # Show confirmation message
+            # Get API key from state for display
+            state_data = await state.get_data()
+            api_key = state_data.get("new_api_key", "")
+
             confirmation_text = """🔐 <b>Confirm API Key Update</b>
 
 ⚠️ <b>Warning:</b> You are about to update your API keys.
@@ -337,11 +365,17 @@ Select an option below:"""
 • Require you to re-configure trading settings
 
 Type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:""".format(
-                secret_key[-4:] if len(secret_key) > 4 else secret_key,
+                api_key[-4:] if len(api_key) > 4 else api_key,
                 secret_key[-4:] if len(secret_key) > 4 else secret_key
             )
 
-            await message.reply(confirmation_text, parse_mode="HTML")
+            # Create keyboard with cancel option
+            cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
+                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+            ])
+
+            await message.reply(confirmation_text, parse_mode="HTML", reply_markup=cancel_keyboard)
 
         except Exception as e:
             logger.error("Process new secret key error", user_id=user_id, error=str(e))

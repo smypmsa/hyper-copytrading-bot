@@ -59,6 +59,7 @@ def mock_callback():
     callback.answer = AsyncMock()
     callback.message = MagicMock()
     callback.message.edit_text = AsyncMock()
+    callback.message.answer = AsyncMock()
     return callback
 
 
@@ -148,11 +149,12 @@ class TestWalletHandler:
         # Verify state was set
         mock_state.set_state.assert_called_once_with(WalletStates.waiting_for_new_api_key)
 
-        # Verify message was edited
-        mock_callback.message.edit_text.assert_called_once()
-        call_args = mock_callback.message.edit_text.call_args
+        # Verify new message was sent (not edited)
+        mock_callback.message.answer.assert_called_once()
+        call_args = mock_callback.message.answer.call_args
         assert "Update API Keys" in call_args[0][0]
         assert "Warning:" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
 
     @pytest.mark.asyncio
     async def test_wallet_callback_balance(self, handlers, mock_callback, mock_state):
@@ -164,11 +166,12 @@ class TestWalletHandler:
         # Verify callback answer was called
         mock_callback.answer.assert_called()
 
-        # Verify message was edited with placeholder content
-        mock_callback.message.edit_text.assert_called_once()
-        call_args = mock_callback.message.edit_text.call_args
+        # Verify new message was sent with placeholder content
+        mock_callback.message.answer.assert_called_once()
+        call_args = mock_callback.message.answer.call_args
         assert "Account Balance" in call_args[0][0]
         assert "Feature coming soon!" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
 
     @pytest.mark.asyncio
     async def test_wallet_callback_test_with_keys(self, handlers, mock_callback, mock_state, mock_db):
@@ -184,11 +187,12 @@ class TestWalletHandler:
         # Verify callback answer
         mock_callback.answer.assert_called()
 
-        # Verify success message
-        mock_callback.message.edit_text.assert_called_once()
-        call_args = mock_callback.message.edit_text.call_args
+        # Verify success message sent as new message
+        mock_callback.message.answer.assert_called_once()
+        call_args = mock_callback.message.answer.call_args
         assert "Connection Test" in call_args[0][0]
         assert "API keys are configured" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
 
     @pytest.mark.asyncio
     async def test_wallet_callback_test_without_keys(self, handlers, mock_callback, mock_state, mock_db):
@@ -199,11 +203,12 @@ class TestWalletHandler:
 
         await handlers.handle_wallet_callback(mock_callback, mock_state)
 
-        # Verify error message
-        mock_callback.message.edit_text.assert_called_once()
-        call_args = mock_callback.message.edit_text.call_args
+        # Verify error message sent as new message
+        mock_callback.message.answer.assert_called_once()
+        call_args = mock_callback.message.answer.call_args
         assert "Connection Test" in call_args[0][0]
         assert "API keys not configured" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
 
     @pytest.mark.asyncio
     async def test_wallet_callback_back(self, handlers, mock_callback, mock_state):
@@ -213,6 +218,23 @@ class TestWalletHandler:
         with patch.object(handlers, '_show_wallet_menu', new_callable=AsyncMock) as mock_show:
             await handlers.handle_wallet_callback(mock_callback, mock_state)
 
+        mock_show.assert_called_once_with(mock_callback.message, 123456)
+
+    @pytest.mark.asyncio
+    async def test_wallet_callback_cancel_update(self, handlers, mock_callback, mock_state):
+        """Test cancel update button callback"""
+        mock_callback.data = "wallet_cancel_update"
+
+        with patch.object(handlers, '_show_wallet_menu', new_callable=AsyncMock) as mock_show:
+            await handlers.handle_wallet_callback(mock_callback, mock_state)
+
+        # Verify state was cleared
+        mock_state.clear.assert_called_once()
+
+        # Verify callback answer was called (without specific message as it's called at the end)
+        mock_callback.answer.assert_called()
+
+        # Verify wallet menu was shown
         mock_show.assert_called_once_with(mock_callback.message, 123456)
 
     @pytest.mark.asyncio
