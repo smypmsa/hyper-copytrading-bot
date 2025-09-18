@@ -35,4 +35,3 @@ class WalletStates(StatesGroup):
 
     waiting_for_new_api_key = State()
     waiting_for_new_secret_key = State()
-    waiting_for_wallet_confirmation = State()

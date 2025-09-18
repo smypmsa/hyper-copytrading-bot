@@ -45,9 +45,12 @@ class CopytradeHandlers:
             StateFilter(LeaderSetupStates.waiting_for_confirmation),
         )
 
-    async def handle_copytrade(self, message: Message):
+    async def handle_copytrade(self, message: Message, state: FSMContext):
         """Handle /copytrade command for leader setup and management"""
         user_id = message.from_user.id
+
+        # Clear any existing FSM state first
+        await state.clear()
 
         try:
             # Check if user is registered

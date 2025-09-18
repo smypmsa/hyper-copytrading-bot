@@ -47,10 +47,13 @@ class BasicHandlers:
             StateFilter(RegistrationStates.waiting_for_confirmation),
         )
 
-    async def handle_start(self, message: Message):
+    async def handle_start(self, message: Message, state: FSMContext):
         """Handle /start command"""
         user_id = message.from_user.id
         username = message.from_user.username or "Anonymous"
+
+        # Clear any existing FSM state
+        await state.clear()
 
         welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
 

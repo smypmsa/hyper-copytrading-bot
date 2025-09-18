@@ -40,14 +40,13 @@ class WalletHandlers:
             self.process_new_secret_key,
             StateFilter(WalletStates.waiting_for_new_secret_key),
         )
-        self.router.message.register(
-            self.process_wallet_confirmation,
-            StateFilter(WalletStates.waiting_for_wallet_confirmation),
-        )
 
-    async def handle_wallet(self, message: Message):
+    async def handle_wallet(self, message: Message, state: FSMContext):
         """Handle /wallet command with wallet management menu"""
         user_id = message.from_user.id
+
+        # Clear any existing FSM state first
+        await state.clear()
 
         try:
             # Check if user is registered
@@ -157,7 +156,7 @@ Select an option below:"""
                     [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
                 ])
 
-                await callback.message.answer(
+                await callback.message.edit_text(
                     "🔐 <b>Update API Keys</b>\n\n"
                     "⚠️ <b>Warning:</b> This will replace your current API keys.\n\n"
                     "Please enter your new Hyperliquid API key:\n"
@@ -177,7 +176,7 @@ Select an option below:"""
                         [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
                     ])
 
-                    await callback.message.answer(
+                    await callback.message.edit_text(
                         "💰 <b>Account Balance</b>\n\n"
                         "⚠️ <b>Feature coming soon!</b>\n\n"
                         "Balance checking requires integration with your wallet.\n"
@@ -203,7 +202,7 @@ Select an option below:"""
                     ])
 
                     if not api_key or not secret_key:
-                        await callback.message.answer(
+                        await callback.message.edit_text(
                             "🔍 <b>Connection Test</b>\n\n"
                             "❌ <b>API keys not configured</b>\n\n"
                             "Please set up your API keys first using the 'Update API Keys' option.",
@@ -213,7 +212,7 @@ Select an option below:"""
                     else:
                         # For now, just show that keys are configured
                         # Real implementation would test actual API connection
-                        await callback.message.answer(
+                        await callback.message.edit_text(
                             "🔍 <b>Connection Test</b>\n\n"
                             "✅ <b>API keys are configured</b>\n\n"
                             "Your encrypted API keys are stored securely.\n"
@@ -233,6 +232,52 @@ Select an option below:"""
                 await state.clear()
                 await callback.answer("API key update cancelled")
                 await self._show_wallet_menu(callback.message, user_id)
+
+            elif action == "confirm_keys":
+                # Handle inline confirmation of API key update
+                try:
+                    # Get stored keys from state
+                    state_data = await state.get_data()
+                    new_api_key = state_data.get("new_api_key")
+                    new_secret_key = state_data.get("new_secret_key")
+
+                    if not new_api_key or not new_secret_key:
+                        await callback.answer("❌ Error: Missing key data")
+                        await self._show_wallet_menu(callback.message, user_id)
+                        await state.clear()
+                        return
+
+                    # Update API keys in database
+                    success = await self.db.update_user_api_keys(user_id, new_api_key, new_secret_key)
+
+                    if success:
+                        # Show success message and return to wallet menu
+                        back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                            [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                        ])
+
+                        await callback.message.edit_text(
+                            "✅ <b>API Keys Updated Successfully!</b>\n\n"
+                            "Your new API keys have been encrypted and stored securely.\n\n"
+                            "You can now:\n"
+                            "• Test the connection using 'Test Connection'\n"
+                            "• Check your account balance\n"
+                            "• Start copy trading\n\n"
+                            "<i>All your credentials are encrypted with military-grade security.</i>",
+                            parse_mode="HTML",
+                            reply_markup=back_keyboard
+                        )
+                        await callback.answer("✅ API keys updated successfully!")
+                    else:
+                        await callback.answer("❌ Failed to update API keys")
+                        await self._show_wallet_menu(callback.message, user_id)
+
+                    await state.clear()
+
+                except Exception as e:
+                    logger.error("Confirm keys error", user_id=user_id, error=str(e))
+                    await callback.answer("❌ Error updating keys")
+                    await state.clear()
 
             await callback.answer()
 
@@ -303,7 +348,22 @@ Select an option below:"""
 
             # Basic validation for API key format
             if not api_key.startswith('0x') or len(api_key) < 42:
-                await message.reply("❌ Invalid API key format. Must start with '0x' and be at least 42 characters. Please try again:")
+                # Create keyboard with cancel option
+                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
+                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                ])
+
+                await message.reply(
+                    "❌ <b>Invalid API Key Format</b>\n\n"
+                    "Please enter a valid Hyperliquid API key:\n"
+                    "• Must start with '0x'\n"
+                    "• Must be at least 42 characters long\n"
+                    "• Example: 0x1234567890abcdef...\n\n"
+                    "Please try again:",
+                    parse_mode="HTML",
+                    reply_markup=cancel_keyboard
+                )
                 return
 
             # Store API key in state for later use
@@ -317,7 +377,8 @@ Select an option below:"""
             ])
 
             await message.reply(
-                "🔐 <b>New Secret Key</b>\n\n"
+                "🔐 <b>Secret Key Required</b>\n\n"
+                f"✅ API Key: <code>0x***...{api_key[-4:]}</code>\n\n"
                 "Now please enter your Hyperliquid secret key:\n"
                 "Example: 0xabcdef1234567890...\n\n"
                 "Or use the buttons below to cancel:",
@@ -339,93 +400,67 @@ Select an option below:"""
 
             # Basic validation for secret key format
             if not secret_key.startswith('0x') or len(secret_key) < 42:
-                await message.reply("❌ Invalid secret key format. Must start with '0x' and be at least 42 characters. Please try again:")
+                # Get API key from state for display
+                state_data = await state.get_data()
+                api_key = state_data.get("new_api_key", "")
+
+                # Create keyboard with cancel option
+                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
+                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                ])
+
+                await message.reply(
+                    "❌ <b>Invalid Secret Key Format</b>\n\n"
+                    f"✅ API Key: <code>0x***...{api_key[-4:] if len(api_key) > 4 else api_key}</code>\n\n"
+                    "Please enter a valid Hyperliquid secret key:\n"
+                    "• Must start with '0x'\n"
+                    "• Must be at least 42 characters long\n"
+                    "• Example: 0xabcdef1234567890...\n\n"
+                    "Please try again:",
+                    parse_mode="HTML",
+                    reply_markup=cancel_keyboard
+                )
                 return
 
             # Store secret key in state
             await state.update_data(new_secret_key=secret_key)
-            await state.set_state(WalletStates.waiting_for_wallet_confirmation)
 
-            # Show confirmation message
             # Get API key from state for display
             state_data = await state.get_data()
             api_key = state_data.get("new_api_key", "")
 
-            confirmation_text = """🔐 <b>Confirm API Key Update</b>
+            # Create inline confirmation keyboard
+            confirm_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="✅ CONFIRM UPDATE", callback_data="wallet_confirm_keys"),
+                    InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")
+                ],
+                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+            ])
+
+            confirmation_text = f"""🔐 <b>Confirm API Key Update</b>
 
 ⚠️ <b>Warning:</b> You are about to update your API keys.
 
 <b>New Keys:</b>
-• API Key: <code>0x***...{}</code>
-• Secret Key: <code>0x***...{}</code>
+• API Key: <code>0x***...{api_key[-4:] if len(api_key) > 4 else api_key}</code>
+• Secret Key: <code>0x***...{secret_key[-4:] if len(secret_key) > 4 else secret_key}</code>
 
 <b>⚠️ This action will:</b>
 • Replace your current API keys
 • Re-encrypt all stored credentials
 • Require you to re-configure trading settings
 
-Type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:""".format(
-                api_key[-4:] if len(api_key) > 4 else api_key,
-                secret_key[-4:] if len(secret_key) > 4 else secret_key
-            )
+Click <b>CONFIRM UPDATE</b> to proceed or <b>Cancel</b> to abort:"""
 
-            # Create keyboard with cancel option
-            cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
-                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
-            ])
-
-            await message.reply(confirmation_text, parse_mode="HTML", reply_markup=cancel_keyboard)
+            await message.reply(confirmation_text, parse_mode="HTML", reply_markup=confirm_keyboard)
 
         except Exception as e:
             logger.error("Process new secret key error", user_id=user_id, error=str(e))
             await message.reply("❌ Error processing secret key. Please try again later.")
             await state.clear()
 
-    async def process_wallet_confirmation(self, message: Message, state: FSMContext):
-        """Process wallet update confirmation"""
-        user_id = message.from_user.id
-
-        try:
-            confirmation = message.text.strip().upper()
-
-            if confirmation == "CONFIRM":
-                # Get stored keys from state
-                state_data = await state.get_data()
-                new_api_key = state_data.get("new_api_key")
-                new_secret_key = state_data.get("new_secret_key")
-
-                if not new_api_key or not new_secret_key:
-                    await message.reply("❌ Error: Missing key data. Please start over with /wallet")
-                    await state.clear()
-                    return
-
-                # Update API keys in database
-                success = await self.db.update_user_api_keys(user_id, new_api_key, new_secret_key)
-
-                if success:
-                    await message.reply(
-                        "✅ <b>API Keys Updated Successfully!</b>\n\n"
-                        "Your new API keys have been encrypted and stored securely.\n"
-                        "You can now use /wallet to test the connection.",
-                        parse_mode="HTML"
-                    )
-                else:
-                    await message.reply("❌ Failed to update API keys. Please try again later.")
-
-            elif confirmation == "CANCEL":
-                await message.reply("❌ API key update cancelled. Your current keys remain unchanged.")
-
-            else:
-                await message.reply("❌ Please type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:", parse_mode="HTML")
-                return  # Don't clear state, wait for proper response
-
-            await state.clear()
-
-        except Exception as e:
-            logger.error("Process wallet confirmation error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error processing confirmation. Please try again later.")
-            await state.clear()
 
     def get_router(self) -> Router:
         """Get the configured router"""

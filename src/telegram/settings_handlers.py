@@ -45,9 +45,12 @@ class SettingsHandlers:
             StateFilter(SettingsStates.waiting_for_max_leverage),
         )
 
-    async def handle_settings(self, message: Message):
+    async def handle_settings(self, message: Message, state: FSMContext):
         """Handle /settings command with inline keyboard menu"""
         user_id = message.from_user.id
+
+        # Clear any existing FSM state first
+        await state.clear()
 
         try:
             # Check if user is registered
