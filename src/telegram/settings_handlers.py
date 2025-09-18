@@ -124,29 +124,56 @@ Click any setting below to modify it:"""
         try:
             if action == "max_position":
                 await state.set_state(SettingsStates.waiting_for_max_position_size)
-                await callback.message.edit_text(
+
+                # Create keyboard with cancel option
+                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="settings_cancel")],
+                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+                ])
+
+                await callback.message.answer(
                     "💰 <b>Max Position Size</b>\n\n"
                     "Enter the maximum position size in USD:\n"
-                    "Example: 1000",
-                    parse_mode="HTML"
+                    "Example: 1000\n\n"
+                    "Or use the buttons below to cancel:",
+                    parse_mode="HTML",
+                    reply_markup=cancel_keyboard
                 )
 
             elif action == "max_loss":
                 await state.set_state(SettingsStates.waiting_for_max_daily_loss)
-                await callback.message.edit_text(
+
+                # Create keyboard with cancel option
+                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="settings_cancel")],
+                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+                ])
+
+                await callback.message.answer(
                     "📉 <b>Max Daily Loss</b>\n\n"
                     "Enter the maximum daily loss in USD:\n"
-                    "Example: 100",
-                    parse_mode="HTML"
+                    "Example: 100\n\n"
+                    "Or use the buttons below to cancel:",
+                    parse_mode="HTML",
+                    reply_markup=cancel_keyboard
                 )
 
             elif action == "max_leverage":
                 await state.set_state(SettingsStates.waiting_for_max_leverage)
-                await callback.message.edit_text(
+
+                # Create keyboard with cancel option
+                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="settings_cancel")],
+                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+                ])
+
+                await callback.message.answer(
                     "⚡ <b>Max Leverage</b>\n\n"
                     "Enter the maximum leverage (1-20):\n"
-                    "Example: 5",
-                    parse_mode="HTML"
+                    "Example: 5\n\n"
+                    "Or use the buttons below to cancel:",
+                    parse_mode="HTML",
+                    reply_markup=cancel_keyboard
                 )
 
             elif action == "risk_level":
@@ -204,7 +231,7 @@ Click any setting below to modify it:"""
                     [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
                 ])
 
-                await callback.message.edit_text(
+                await callback.message.answer(
                     all_settings_text,
                     parse_mode="HTML",
                     reply_markup=back_keyboard
@@ -218,6 +245,11 @@ Click any setting below to modify it:"""
                 await self._show_settings_menu(callback.message, user_id)
 
             elif action == "back":
+                await self._show_settings_menu(callback.message, user_id)
+
+            elif action == "cancel":
+                await state.clear()
+                await callback.answer("Settings update cancelled")
                 await self._show_settings_menu(callback.message, user_id)
 
             await callback.answer()
@@ -303,7 +335,15 @@ Click any setting below to modify it:"""
 
             await self.db.update_user_settings(user_id, {"max_position_size": str(value)})
 
-            await message.reply(f"✅ Max position size updated to ${value}")
+            # Create keyboard to go back to settings
+            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+            ])
+
+            await message.reply(
+                f"✅ Max position size updated to ${value}",
+                reply_markup=back_keyboard
+            )
             await state.clear()
 
         except ValueError:
@@ -330,7 +370,15 @@ Click any setting below to modify it:"""
 
             await self.db.update_user_settings(user_id, {"max_daily_loss": str(value)})
 
-            await message.reply(f"✅ Max daily loss updated to ${value}")
+            # Create keyboard to go back to settings
+            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+            ])
+
+            await message.reply(
+                f"✅ Max daily loss updated to ${value}",
+                reply_markup=back_keyboard
+            )
             await state.clear()
 
         except ValueError:
@@ -353,7 +401,15 @@ Click any setting below to modify it:"""
 
             await self.db.update_user_settings(user_id, {"max_leverage": value})
 
-            await message.reply(f"✅ Max leverage updated to {value}x")
+            # Create keyboard to go back to settings
+            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+            ])
+
+            await message.reply(
+                f"✅ Max leverage updated to {value}x",
+                reply_markup=back_keyboard
+            )
             await state.clear()
 
         except ValueError:

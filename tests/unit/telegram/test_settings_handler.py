@@ -62,6 +62,7 @@ def mock_callback():
     callback.answer = AsyncMock()
     callback.message = MagicMock()
     callback.message.edit_text = AsyncMock()
+    callback.message.answer = AsyncMock()
     return callback
 
 
@@ -133,11 +134,12 @@ class TestSettingsHandler:
         # Verify state was set
         mock_state.set_state.assert_called_once_with(SettingsStates.waiting_for_max_position_size)
 
-        # Verify message was edited
-        mock_callback.message.edit_text.assert_called_once()
-        call_args = mock_callback.message.edit_text.call_args
+        # Verify new message was sent (not edited)
+        mock_callback.message.answer.assert_called_once()
+        call_args = mock_callback.message.answer.call_args
         assert "Max Position Size" in call_args[0][0]
         assert call_args[1]["parse_mode"] == "HTML"
+        assert "reply_markup" in call_args[1]
 
     @pytest.mark.asyncio
     async def test_settings_callback_max_loss(self, handlers, mock_callback, mock_state):
@@ -147,7 +149,7 @@ class TestSettingsHandler:
         await handlers.handle_settings_callback(mock_callback, mock_state)
 
         mock_state.set_state.assert_called_once_with(SettingsStates.waiting_for_max_daily_loss)
-        mock_callback.message.edit_text.assert_called_once()
+        mock_callback.message.answer.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_settings_callback_max_leverage(self, handlers, mock_callback, mock_state):
@@ -157,7 +159,7 @@ class TestSettingsHandler:
         await handlers.handle_settings_callback(mock_callback, mock_state)
 
         mock_state.set_state.assert_called_once_with(SettingsStates.waiting_for_max_leverage)
-        mock_callback.message.edit_text.assert_called_once()
+        mock_callback.message.answer.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_settings_callback_notifications_toggle(self, handlers, mock_callback, mock_state, mock_db):
@@ -219,8 +221,8 @@ class TestSettingsHandler:
 
         await handlers.handle_settings_callback(mock_callback, mock_state)
 
-        mock_callback.message.edit_text.assert_called_once()
-        call_args = mock_callback.message.edit_text.call_args
+        mock_callback.message.answer.assert_called_once()
+        call_args = mock_callback.message.answer.call_args
 
         message_text = call_args[0][0]
         assert "All Settings" in message_text
@@ -229,6 +231,7 @@ class TestSettingsHandler:
         assert "Max Leverage:" in message_text
         assert "Risk Level:" in message_text
         assert "Notifications:" in message_text
+        assert "reply_markup" in call_args[1]
 
     @pytest.mark.asyncio
     async def test_process_max_position_size_valid(self, handlers, mock_message, mock_state, mock_db):
@@ -240,8 +243,11 @@ class TestSettingsHandler:
         # Verify database update
         mock_db.update_user_settings.assert_called_once_with(123456, {"max_position_size": "2000.0"})
 
-        # Verify success message
-        mock_message.reply.assert_called_once_with("✅ Max position size updated to $2000.0")
+        # Verify success message with back button
+        mock_message.reply.assert_called_once()
+        call_args = mock_message.reply.call_args
+        assert "✅ Max position size updated to $2000.0" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
 
         # Verify state cleared
         mock_state.clear.assert_called_once()
@@ -292,7 +298,13 @@ class TestSettingsHandler:
         await handlers.process_max_daily_loss(mock_message, mock_state)
 
         mock_db.update_user_settings.assert_called_once_with(123456, {"max_daily_loss": "200.0"})
-        mock_message.reply.assert_called_once_with("✅ Max daily loss updated to $200.0")
+
+        # Verify success message with back button
+        mock_message.reply.assert_called_once()
+        call_args = mock_message.reply.call_args
+        assert "✅ Max daily loss updated to $200.0" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
+
         mock_state.clear.assert_called_once()
 
     @pytest.mark.asyncio
@@ -325,7 +337,13 @@ class TestSettingsHandler:
         await handlers.process_max_leverage(mock_message, mock_state)
 
         mock_db.update_user_settings.assert_called_once_with(123456, {"max_leverage": 10})
-        mock_message.reply.assert_called_once_with("✅ Max leverage updated to 10x")
+
+        # Verify success message with back button
+        mock_message.reply.assert_called_once()
+        call_args = mock_message.reply.call_args
+        assert "✅ Max leverage updated to 10x" in call_args[0][0]
+        assert "reply_markup" in call_args[1]
+
         mock_state.clear.assert_called_once()
 
     @pytest.mark.asyncio
@@ -370,3 +388,20 @@ class TestSettingsHandler:
 
         message_text = call_args[0][0]
         assert "Settings Menu" in message_text
+
+    @pytest.mark.asyncio
+    async def test_settings_callback_cancel(self, handlers, mock_callback, mock_state):
+        """Test cancel callback"""
+        mock_callback.data = "settings_cancel"
+
+        with patch.object(handlers, '_show_settings_menu', new_callable=AsyncMock) as mock_show:
+            await handlers.handle_settings_callback(mock_callback, mock_state)
+
+        # Verify state was cleared
+        mock_state.clear.assert_called_once()
+
+        # Verify callback answer was called
+        mock_callback.answer.assert_called()
+
+        # Verify settings menu was shown
+        mock_show.assert_called_once_with(mock_callback.message, 123456)
