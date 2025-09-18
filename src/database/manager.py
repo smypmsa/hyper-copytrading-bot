@@ -693,7 +693,7 @@ class DatabaseManager:
                 "max_position_size": str(row[0]),
                 "max_daily_loss": str(row[1]),
                 "max_leverage": row[2],
-                "risk_level": row[3],
+                "risk_level": row[3] or "medium",  # Default to medium if None
                 "notifications_enabled": bool(row[4]),
             }
 
@@ -752,23 +752,33 @@ class DatabaseManager:
             if risk_level is not None:
                 self._validate_risk_level(risk_level)
 
-            await self.connection.execute(
-                """
+            # Build dynamic UPDATE query for only provided fields
+            update_fields = []
+            params = []
+
+            for field_name, value in settings.items():
+                if value is not None:
+                    update_fields.append(f"{field_name} = ?")
+                    params.append(value)
+
+            if not update_fields:
+                # No fields to update
+                return True
+
+            # Add updated_at timestamp
+            update_fields.append("updated_at = ?")
+            params.append(datetime.utcnow())
+
+            # Add telegram_id for WHERE clause
+            params.append(telegram_id)
+
+            query = f"""
                 UPDATE user_settings
-                SET max_position_size = ?, max_daily_loss = ?, max_leverage = ?,
-                    risk_level = ?, notifications_enabled = ?, updated_at = ?
+                SET {', '.join(update_fields)}
                 WHERE telegram_id = ?
-                """,
-                (
-                    settings.get("max_position_size"),
-                    settings.get("max_daily_loss"),
-                    settings.get("max_leverage"),
-                    settings.get("risk_level"),
-                    settings.get("notifications_enabled"),
-                    datetime.utcnow(),
-                    telegram_id,
-                ),
-            )
+            """
+
+            await self.connection.execute(query, tuple(params))
             await self.connection.commit()
             logger.info("User settings updated", telegram_id=telegram_id)
             return True

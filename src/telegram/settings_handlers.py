@@ -81,7 +81,7 @@ class SettingsHandlers:
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"🎯 Risk Level: {settings['risk_level'].title()}",
+                        text=f"🎯 Risk Level: {(settings['risk_level'] or 'medium').title()}",
                         callback_data="settings_risk_level"
                     )
                 ],
@@ -105,7 +105,7 @@ class SettingsHandlers:
 • Max Position Size: <code>${settings['max_position_size']}</code>
 • Max Daily Loss: <code>${settings['max_daily_loss']}</code>
 • Max Leverage: <code>{settings['max_leverage']}x</code>
-• Risk Level: <code>{settings['risk_level'].title()}</code>
+• Risk Level: <code>{(settings['risk_level'] or 'medium').title()}</code>
 • Notifications: <code>{'Enabled' if settings['notifications_enabled'] else 'Disabled'}</code>
 
 Click any setting below to modify it:"""
@@ -195,7 +195,7 @@ Click any setting below to modify it:"""
 💰 <b>Max Position Size:</b> ${settings['max_position_size']}
 📉 <b>Max Daily Loss:</b> ${settings['max_daily_loss']}
 ⚡ <b>Max Leverage:</b> {settings['max_leverage']}x
-🎯 <b>Risk Level:</b> {settings['risk_level'].title()}
+🎯 <b>Risk Level:</b> {(settings['risk_level'] or 'medium').title()}
 🔔 <b>Notifications:</b> {'Enabled' if settings['notifications_enabled'] else 'Disabled'}
 
 <i>These settings control your risk management and trading behavior.</i>"""
@@ -252,7 +252,7 @@ Click any setting below to modify it:"""
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"🎯 Risk Level: {settings['risk_level'].title()}",
+                        text=f"🎯 Risk Level: {(settings['risk_level'] or 'medium').title()}",
                         callback_data="settings_risk_level"
                     )
                 ],
@@ -276,7 +276,7 @@ Click any setting below to modify it:"""
 • Max Position Size: <code>${settings['max_position_size']}</code>
 • Max Daily Loss: <code>${settings['max_daily_loss']}</code>
 • Max Leverage: <code>{settings['max_leverage']}x</code>
-• Risk Level: <code>{settings['risk_level'].title()}</code>
+• Risk Level: <code>{(settings['risk_level'] or 'medium').title()}</code>
 • Notifications: <code>{'Enabled' if settings['notifications_enabled'] else 'Disabled'}</code>
 
 Click any setting below to modify it:"""
