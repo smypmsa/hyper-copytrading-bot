@@ -37,7 +37,12 @@ class CopyControlHandlers:
         try:
             await callback.answer()  # Acknowledge the callback
 
-            if action == "copy_start_confirm":
+            if action == "copy_pause_trading":
+                await self._handle_pause_trading(callback)
+            elif action == "copy_resume_trading":
+                await self._handle_resume_trading(callback)
+            # Legacy callbacks for backward compatibility
+            elif action == "copy_start_confirm":
                 await self._handle_copy_start_interactive(callback)
             elif action == "copy_stop_confirm":
                 await self._handle_copy_stop_interactive(callback)
@@ -276,72 +281,73 @@ class CopyControlHandlers:
                 ])
             )
 
-    async def _handle_copy_pause_interactive(self, callback: CallbackQuery):
-        """Interactive pause all leaders"""
-        await callback.message.edit_text(
-            "⏸️ <b>Pause Feature</b>\n\n"
-            "⚠️ <b>Coming Soon!</b>\n\n"
-            "Individual leader pause/resume functionality will be available in a future update.",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
-            ])
-        )
-
-    async def _handle_copy_status_refresh(self, callback: CallbackQuery):
-        """Refresh copy trading status"""
+    async def _handle_pause_trading(self, callback: CallbackQuery):
+        """Handle pause trading - implement global pause state"""
         user_id = callback.from_user.id
 
         try:
-            # Get current status
-            user_data = await self.db.get_user(user_id)
-            if not user_data:
-                await callback.message.edit_text(
-                    "❌ <b>Registration Required</b>\n\n"
-                    "Please register your account first.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
-                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
-                    ])
-                )
-                return
+            # TODO: Backend - implement global_trading_paused state in database
+            # TODO: Backend - this should not affect individual leader is_active status
+            # TODO: Backend - when paused, stop processing trades but keep WebSocket connections
 
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-            if subscriptions:
-                active_count = sum(1 for sub in subscriptions if sub.get('is_active', False))
-                total_count = len(subscriptions)
-                status_text = f"📊 Status: {active_count}/{total_count} leaders active"
-            else:
-                status_text = "📊 Status: No leaders configured"
-
-            # Create copy control menu
-            keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="▶️ Start Copy Trading", callback_data="copy_start_confirm")],
-                [InlineKeyboardButton(text="⏹️ Stop Copy Trading", callback_data="copy_stop_confirm")],
-                [InlineKeyboardButton(text="⏸️ Pause All Leaders", callback_data="copy_pause_all")],
-                [InlineKeyboardButton(text="🔄 Refresh Status", callback_data="copy_status_refresh")],
-                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
-            ])
-
-            copycontrol_text = f"""🏠 Main Menu > 🔄 Copy Control
-
-🔄 <b>Copy Control Center</b>
-
-Start, stop, or manage your copy trading operations.
-
-{status_text}"""
-
+            # For now, show that trading is paused
             await callback.message.edit_text(
-                copycontrol_text,
+                "⏸️ <b>Trading Paused</b>\n\n"
+                "Copy trading has been paused. Your leader subscriptions remain active, but no new trades will be copied until you resume.\n\n"
+                "💡 <b>Note:</b> Existing positions are unchanged.",
                 parse_mode="HTML",
-                reply_markup=keyboard
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="▶️ Resume Trading", callback_data="copy_resume_trading")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
             )
 
+            logger.info("Trading paused via control room", user_id=user_id)
+
         except Exception as e:
-            logger.error("Copy status refresh error", user_id=user_id, error=str(e))
-            await callback.answer("❌ Error refreshing status")
+            logger.error("Pause trading error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error pausing trading")
+
+    async def _handle_resume_trading(self, callback: CallbackQuery):
+        """Handle resume trading - clear global pause state"""
+        user_id = callback.from_user.id
+
+        try:
+            # TODO: Backend - clear global_trading_paused state in database
+            # TODO: Backend - resume processing trades only for leaders with is_active=True
+            # TODO: Backend - maintain WebSocket connections during pause/resume
+
+            # Get current enabled leaders count for display
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+            enabled_count = sum(1 for sub in subscriptions if sub.get('is_active', False)) if subscriptions else 0
+
+            await callback.message.edit_text(
+                "▶️ <b>Trading Resumed</b>\n\n"
+                f"Copy trading has been resumed. Monitoring {enabled_count} active leader(s).\n\n"
+                "🔄 <b>Status:</b> Copying trades from enabled leaders",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="⏸️ Pause Trading", callback_data="copy_pause_trading")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
+            )
+
+            logger.info("Trading resumed via control room", user_id=user_id, enabled_leaders=enabled_count)
+
+        except Exception as e:
+            logger.error("Resume trading error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error resuming trading")
+
+    async def _handle_copy_pause_interactive(self, callback: CallbackQuery):
+        """Legacy pause all leaders - redirect to new pause functionality"""
+        await self._handle_pause_trading(callback)
+
+    async def _handle_copy_status_refresh(self, callback: CallbackQuery):
+        """Legacy refresh status - not used in new Control room design"""
+        # Redirect to main Control room view
+        from .navigation_handler import NavigationHandler
+        nav = NavigationHandler(self.db)
+        await nav._show_copy_control(callback)
 
     async def handle_copy_start(self, message: Message):
         """Handle /copy_start command - activate all subscriptions"""

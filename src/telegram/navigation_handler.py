@@ -34,15 +34,16 @@ class NavigationHandler:
         if user_registered:
             # Core Features (existing functionality)
             keyboard.extend([
-                [InlineKeyboardButton(text="👛 Wallet", callback_data="hub_wallet")],
-                [InlineKeyboardButton(text="⚙️ Settings", callback_data="hub_settings")],
-                [InlineKeyboardButton(text="📊 Copy Trading", callback_data="hub_copytrade")],
-                [InlineKeyboardButton(text="🔄 Copy Control", callback_data="hub_copycontrol")],
+                [InlineKeyboardButton(text="📊 Manage leaders", callback_data="hub_copytrade")],
+                [InlineKeyboardButton(text="🔄 Control room", callback_data="hub_copycontrol")],
+                [
+                    InlineKeyboardButton(text="👛 Wallet", callback_data="hub_wallet"),
+                    InlineKeyboardButton(text="⚙️ Settings", callback_data="hub_settings")
+                ],
             ])
 
             # Quick Actions
             keyboard.append([
-                InlineKeyboardButton(text="📈 Status", callback_data="hub_status"),
                 InlineKeyboardButton(text="❓ Help", callback_data="hub_help")
             ])
         else:
@@ -54,13 +55,21 @@ class NavigationHandler:
 
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
-    def create_copy_control_menu(self) -> InlineKeyboardMarkup:
-        """Create copy control menu with interactive options"""
+    def create_copy_control_menu(self, is_trading_paused: bool = False) -> InlineKeyboardMarkup:
+        """Create copy control menu with pause/resume toggle"""
+        # TODO: Backend - implement global pause/resume state that doesn't affect individual leader enable/disable status
+        # TODO: Backend - when resumed, only copy trades for leaders that are individually enabled
+        # TODO: Backend - maintain separate state: global_trading_paused vs individual leader is_active
+
+        if is_trading_paused:
+            toggle_text = "▶️ Resume Trading"
+            toggle_callback = "copy_resume_trading"
+        else:
+            toggle_text = "⏸️ Pause Trading"
+            toggle_callback = "copy_pause_trading"
+
         keyboard = [
-            [InlineKeyboardButton(text="▶️ Start Copy Trading", callback_data="copy_start_confirm")],
-            [InlineKeyboardButton(text="⏹️ Stop Copy Trading", callback_data="copy_stop_confirm")],
-            [InlineKeyboardButton(text="⏸️ Pause All Leaders", callback_data="copy_pause_all")],
-            [InlineKeyboardButton(text="🔄 Refresh Status", callback_data="copy_status_refresh")],
+            [InlineKeyboardButton(text=toggle_text, callback_data=toggle_callback)],
             [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
         ]
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
@@ -81,8 +90,8 @@ class NavigationHandler:
             "main": "🏠 Main Menu",
             "wallet": "🏠 Main Menu > 👛 Wallet",
             "settings": "🏠 Main Menu > ⚙️ Settings",
-            "copytrade": "🏠 Main Menu > 📊 Copy Trading",
-            "copycontrol": "🏠 Main Menu > 🔄 Copy Control",
+            "copytrade": "🏠 Main Menu > 📊 Manage leaders",
+            "copycontrol": "🏠 Main Menu > 🔄 Control room",
             "status": "🏠 Main Menu > 📈 Status",
             "help": "🏠 Main Menu > ❓ Help",
             "register": "🏠 Main Menu > 🔐 Register"
@@ -111,13 +120,14 @@ class NavigationHandler:
 
 Welcome back, {username}!
 
-<b>Select an option below:</b>"""
+Copy trades from successful traders automatically."""
             else:
                 welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
 
 Welcome {username}!
 
-<b>Get started by registering your account:</b>"""
+Copy trades from successful traders automatically.
+Register to get started."""
 
             await callback.message.edit_text(
                 welcome_text,
@@ -200,9 +210,7 @@ Manage your Hyperliquid wallet and API keys securely."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="💰 Check Balance", callback_data="wallet_balance")],
-            [InlineKeyboardButton(text="📋 View Info", callback_data="wallet_info")],
             [InlineKeyboardButton(text="🔐 Update Keys", callback_data="wallet_update_keys")],
-            [InlineKeyboardButton(text="🔍 Test Connection", callback_data="wallet_test")],
             [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
         ])
 
@@ -276,15 +284,14 @@ Configure your trading parameters and risk limits."""
         breadcrumb = self.create_breadcrumb_text("copytrade")
         copytrade_text = f"""{breadcrumb}
 
-📊 <b>Copy Trading Setup</b>
+📊 <b>Manage Leaders</b>
 
 Manage the traders you want to copy and their settings."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="➕ Add Leader", callback_data="copytrade_add")],
-            [InlineKeyboardButton(text="📋 View Leaders", callback_data="copytrade_view")],
-            [InlineKeyboardButton(text="✏️ Manage Leaders", callback_data="copytrade_manage")],
-            [InlineKeyboardButton(text="🎯 Set Copy Ratios", callback_data="copytrade_ratios")],
+            [InlineKeyboardButton(text="➕ Add Leader", callback_data="copytrade_add_leader")],
+            [InlineKeyboardButton(text="📋 View Leaders", callback_data="copytrade_view_subs")],
+            [InlineKeyboardButton(text="✏️ Edit Leaders", callback_data="copytrade_manage")],
             [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
         ])
 
@@ -313,27 +320,41 @@ Manage the traders you want to copy and their settings."""
             return
 
         breadcrumb = self.create_breadcrumb_text("copycontrol")
-        keyboard = self.create_copy_control_menu()
 
-        # Get current copy trading status
+        # TODO: Backend - get global trading pause state from backend
+        # For now, assume trading is not paused (backend needs to implement this)
+        is_trading_paused = False  # TODO: Backend - implement get_global_trading_status()
+
+        keyboard = self.create_copy_control_menu(is_trading_paused)
+
+        # Get current leader status (for display only)
         try:
             subscriptions = await self.db.get_user_subscriptions(user_id)
             if subscriptions:
-                active_count = sum(1 for sub in subscriptions if sub.get('is_active', False))
+                enabled_count = sum(1 for sub in subscriptions if sub.get('is_active', False))
                 total_count = len(subscriptions)
-                status_text = f"📊 Status: {active_count}/{total_count} leaders active"
+                leader_status = f"📊 Leaders: {enabled_count}/{total_count} enabled"
             else:
-                status_text = "📊 Status: No leaders configured"
+                leader_status = "📊 Leaders: None configured"
         except:
-            status_text = "📊 Status: Unknown"
+            leader_status = "📊 Leaders: Unknown"
+
+        # Trading status for display
+        if is_trading_paused:
+            trading_status = "⏸️ Trading: <b>Paused</b>"
+        else:
+            trading_status = "▶️ Trading: <b>Active</b>"
 
         copycontrol_text = f"""{breadcrumb}
 
-🔄 <b>Copy Control Center</b>
+🔄 <b>Control Room</b>
 
-Start, stop, or manage your copy trading operations.
+Control your copy trading operations.
 
-{status_text}"""
+{leader_status}
+{trading_status}
+
+<i>Note: Pause/Resume affects copying without changing your leader settings.</i>"""
 
         await callback.message.edit_text(
             copycontrol_text,

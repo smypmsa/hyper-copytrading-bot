@@ -490,9 +490,9 @@ class DatabaseManager:
             raise DatabaseError(f"Failed to get leader: {str(e)}")
 
     async def create_subscription(
-        self, telegram_id: int, leader_address: str, copy_ratio: float
+        self, telegram_id: int, leader_address: str, copy_ratio: float, is_active: bool = False
     ) -> bool:
-        """Create subscription to leader"""
+        """Create subscription to leader - defaults to inactive"""
         try:
             # Validate copy ratio before database insertion
             self._validate_copy_ratio(copy_ratio)
@@ -507,7 +507,7 @@ class DatabaseManager:
                     telegram_id,
                     leader_address,
                     copy_ratio,
-                    True,
+                    is_active,
                     datetime.utcnow(),
                     datetime.utcnow(),
                 ),
@@ -583,6 +583,27 @@ class DatabaseManager:
         except Exception as e:
             logger.error("Toggle subscription failed", id=subscription_id, error=str(e))
             raise DatabaseError(f"Failed to toggle subscription: {str(e)}")
+
+    async def update_subscription_ratio(
+        self, telegram_id: int, leader_address: str, copy_ratio: float
+    ) -> bool:
+        """Update copy ratio for a subscription"""
+        try:
+            self._validate_copy_ratio(copy_ratio)
+
+            await self.connection.execute(
+                "UPDATE subscriptions SET copy_ratio = ?, updated_at = ? WHERE telegram_id = ? AND leader_address = ?",
+                (copy_ratio, datetime.utcnow(), telegram_id, leader_address),
+            )
+            await self.connection.commit()
+            logger.info(
+                "Subscription ratio updated", telegram_id=telegram_id, leader=leader_address, ratio=copy_ratio
+            )
+            return True
+
+        except Exception as e:
+            logger.error("Update subscription ratio failed", telegram_id=telegram_id, leader=leader_address, error=str(e))
+            raise DatabaseError(f"Failed to update subscription ratio: {str(e)}")
 
     async def record_trade(
         self,
@@ -823,15 +844,15 @@ class DatabaseManager:
         return await self.get_user(telegram_id)
 
     async def add_leader_subscription(
-        self, user_id: int, leader_address: str, copy_ratio: float = 0.1
+        self, user_id: int, leader_address: str, copy_ratio: float = 0.1, is_active: bool = False
     ) -> bool:
-        """Add a leader subscription for a user"""
+        """Add a leader subscription for a user - defaults to inactive"""
         try:
             # First create/get the leader
             await self.create_leader(leader_address, f"Leader_{leader_address[:8]}")
 
-            # Then create the subscription with specified or default copy ratio
-            return await self.create_subscription(user_id, leader_address, copy_ratio)
+            # Then create the subscription with specified or default copy ratio (inactive by default)
+            return await self.create_subscription(user_id, leader_address, copy_ratio, is_active)
 
         except Exception as e:
             logger.error("Failed to add leader subscription", error=str(e))
@@ -840,23 +861,25 @@ class DatabaseManager:
     async def remove_leader_subscription(
         self, user_id: int, leader_address: str
     ) -> bool:
-        """Remove a leader subscription for a user"""
+        """Remove a leader subscription for a user - actually deletes the record"""
         try:
-            # Find the subscription ID first
+            # Delete the subscription record from database
             cursor = await self.connection.execute(
-                "SELECT id FROM subscriptions WHERE telegram_id = ? AND leader_address = ?",
+                "DELETE FROM subscriptions WHERE telegram_id = ? AND leader_address = ?",
                 (user_id, leader_address),
             )
-            row = await cursor.fetchone()
+            await self.connection.commit()
 
-            if row:
-                subscription_id = row[0]
-                return await self.toggle_subscription_status(subscription_id, False)
+            # Check if any rows were deleted
+            if cursor.rowcount > 0:
+                logger.info("Leader subscription removed", user_id=user_id, leader=leader_address)
+                return True
             else:
-                return False  # Subscription not found
+                logger.warning("Subscription not found for removal", user_id=user_id, leader=leader_address)
+                return False
 
         except Exception as e:
-            logger.error("Failed to remove leader subscription", error=str(e))
+            logger.error("Failed to remove leader subscription", user_id=user_id, leader=leader_address, error=str(e))
             return False
 
     async def get_leader_followers(self, leader_address: str) -> List[Dict[str, Any]]:

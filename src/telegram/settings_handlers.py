@@ -64,15 +64,13 @@ class SettingsHandlers:
             # Get current user settings
             settings = await self.db.get_user_settings(user_id)
 
-            # Create inline keyboard for settings menu with hub navigation
+            # Create inline keyboard for settings menu with hub navigation (2x2 grid + single rows)
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
                         text=f"💰 Max Position: ${settings['max_position_size']}",
                         callback_data="settings_max_position"
-                    )
-                ],
-                [
+                    ),
                     InlineKeyboardButton(
                         text=f"📉 Max Daily Loss: ${settings['max_daily_loss']}",
                         callback_data="settings_max_loss"
@@ -82,9 +80,7 @@ class SettingsHandlers:
                     InlineKeyboardButton(
                         text=f"⚡ Max Leverage: {settings['max_leverage']}x",
                         callback_data="settings_max_leverage"
-                    )
-                ],
-                [
+                    ),
                     InlineKeyboardButton(
                         text=f"🎯 Risk Level: {(settings['risk_level'] or 'medium').title()}",
                         callback_data="settings_risk_level"
@@ -94,12 +90,6 @@ class SettingsHandlers:
                     InlineKeyboardButton(
                         text=f"🔔 Notifications: {'✅' if settings['notifications_enabled'] else '❌'}",
                         callback_data="settings_notifications"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="📊 View All Settings",
-                        callback_data="settings_view_all"
                     )
                 ],
                 [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
@@ -276,9 +266,7 @@ Click any setting below to modify it:"""
                     InlineKeyboardButton(
                         text=f"💰 Max Position: ${settings['max_position_size']}",
                         callback_data="settings_max_position"
-                    )
-                ],
-                [
+                    ),
                     InlineKeyboardButton(
                         text=f"📉 Max Daily Loss: ${settings['max_daily_loss']}",
                         callback_data="settings_max_loss"
@@ -288,9 +276,7 @@ Click any setting below to modify it:"""
                     InlineKeyboardButton(
                         text=f"⚡ Max Leverage: {settings['max_leverage']}x",
                         callback_data="settings_max_leverage"
-                    )
-                ],
-                [
+                    ),
                     InlineKeyboardButton(
                         text=f"🎯 Risk Level: {(settings['risk_level'] or 'medium').title()}",
                         callback_data="settings_risk_level"
@@ -300,12 +286,6 @@ Click any setting below to modify it:"""
                     InlineKeyboardButton(
                         text=f"🔔 Notifications: {'✅' if settings['notifications_enabled'] else '❌'}",
                         callback_data="settings_notifications"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="📊 View All Settings",
-                        callback_data="settings_view_all"
                     )
                 ],
                 [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]

@@ -334,13 +334,14 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
 
 Welcome back, {username}!
 
-<b>Select an option below:</b>"""
+Copy trades from successful traders automatically."""
             else:
                 welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
 
 Welcome {username}!
 
-<b>Get started by registering your account:</b>"""
+Copy trades from successful traders automatically.
+Register to get started."""
 
             await message.reply(welcome_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -351,12 +352,13 @@ Welcome {username}!
 
 Welcome {username}!
 
-<b>Available Commands:</b>
-• /register - Create your account
-• /status - Check trading status
-• /help - Get detailed help
+Copy trades from successful traders automatically.
 
-Ready to begin? Type /register to get started!"""
+<b>Commands:</b>
+• /register - Create account
+• /help - Show help
+
+Type /register to get started."""
             await message.reply(fallback_text, parse_mode="HTML")
 
     async def handle_help(self, message: Message):

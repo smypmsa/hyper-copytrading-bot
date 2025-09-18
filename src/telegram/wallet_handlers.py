@@ -58,9 +58,7 @@ class WalletHandlers:
             # Create inline keyboard for wallet menu with hub navigation
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="💰 Check Balance", callback_data="wallet_balance")],
-                [InlineKeyboardButton(text="📋 View Wallet Info", callback_data="wallet_info")],
                 [InlineKeyboardButton(text="🔐 Update API Keys", callback_data="wallet_update_keys")],
-                [InlineKeyboardButton(text="🔍 Test Connection", callback_data="wallet_test")],
                 [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
@@ -281,26 +279,14 @@ Select an option below:"""
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="📋 View Wallet Info",
-                        callback_data="wallet_info"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="🔐 Update API Keys",
-                        callback_data="wallet_update_keys"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
                         text="💰 Check Balance",
                         callback_data="wallet_balance"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="🔍 Test Connection",
-                        callback_data="wallet_test"
+                        text="🔐 Update API Keys",
+                        callback_data="wallet_update_keys"
                     )
                 ],
                 [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]

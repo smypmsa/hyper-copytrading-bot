@@ -66,19 +66,19 @@ class CopytradeHandlers:
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="➕ Add New Leader",
+                        text="➕ Add Leader",
                         callback_data="copytrade_add_leader"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="📋 View Subscriptions",
+                        text="📋 View Leaders",
                         callback_data="copytrade_view_subs"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="🔄 Manage Active Leaders",
+                        text="✏️ Edit Leaders",
                         callback_data="copytrade_manage"
                     )
                 ],
@@ -90,20 +90,18 @@ class CopytradeHandlers:
             total_subs = len(subscriptions)
             active_count = len(active_subs)
 
-            copytrade_text = f"""🏠 Main Menu > 📊 Copy Trading
+            copytrade_text = f"""🏠 Main Menu > 📊 Manage leaders
 
-📈 <b>Copy Trading Management</b>
+📊 <b>Manage Leaders</b>
 
 <b>Current Status:</b>
 • Total Leaders: <code>{total_subs}</code>
 • Active: <code>{active_count}</code>
 • Inactive: <code>{total_subs - active_count}</code>
 
-<b>Account Settings:</b>
+<b>Account Status:</b>
 • API Keys: <code>{'✅ Configured' if user_data.get('encrypted_api_key') else '❌ Not Set'}</code>
-• Wallet: <code>{'✅ Connected' if user_data.get('wallet_address') else '❌ Not Set'}</code>
-
-Select an option below to manage your copy trading:"""
+• Wallet: <code>{'✅ Connected' if user_data.get('wallet_address') else '❌ Not Set'}</code>"""
 
             await message.reply(copytrade_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -118,13 +116,18 @@ Select an option below to manage your copy trading:"""
 
         try:
             if action == "add_leader":
+                # Go directly to custom address entry
                 await state.set_state(LeaderSetupStates.waiting_for_address)
                 await callback.message.edit_text(
-                    "➕ <b>Add New Leader</b>\n\n"
-                    "Please enter the Hyperliquid wallet address of the trader you want to copy:\n\n"
-                    "Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>\n\n"
+                    "➕ <b>Add Leader</b>\n\n"
+                    "Please send the Hyperliquid wallet address of the trader you want to copy:\n\n"
+                    "<b>Format:</b> <code>0x1234567890abcdef1234567890abcdef12345678</code>\n\n"
                     "⚠️ <b>Important:</b> Make sure this is a verified trader address.",
-                    parse_mode="HTML"
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="❌ Cancel", callback_data="copytrade_back")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
                 )
 
             elif action == "view_subs":
@@ -133,18 +136,18 @@ Select an option below to manage your copy trading:"""
 
                 if not subscriptions:
                     await callback.message.edit_text(
-                        "📋 <b>Your Subscriptions</b>\n\n"
+                        "📋 <b>Your Leaders</b>\n\n"
                         "❌ <b>No leaders found</b>\n\n"
-                        "You haven't subscribed to any leaders yet.\n"
-                        "Use 'Add New Leader' to start copy trading.",
+                        "You haven't added any leaders yet.\n"
+                        "Use 'Add Leader' to start copy trading.",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Copy Trading", callback_data="copytrade_back")]
+                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")]
                         ])
                     )
                 else:
                     # Build subscriptions list
-                    subs_text = "📋 <b>Your Subscriptions</b>\n\n"
+                    subs_text = "📋 <b>Your Leaders</b>\n\n"
 
                     for i, sub in enumerate(subscriptions, 1):
                         status = "🟢 Active" if sub.get("is_active") else "🔴 Inactive"
@@ -165,7 +168,7 @@ Select an option below to manage your copy trading:"""
                         subs_text,
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Copy Trading", callback_data="copytrade_back")]
+                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")]
                         ])
                     )
 
@@ -174,12 +177,12 @@ Select an option below to manage your copy trading:"""
 
                 if not subscriptions:
                     await callback.message.edit_text(
-                        "🔄 <b>Manage Active Leaders</b>\n\n"
-                        "❌ <b>No subscriptions found</b>\n\n"
+                        "✏️ <b>Edit Leaders</b>\n\n"
+                        "❌ <b>No leaders found</b>\n\n"
                         "Add some leaders first to manage them.",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                            [InlineKeyboardButton(text="↩️ Back to Copy Trading", callback_data="copytrade_back")]
+                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")]
                         ])
                     )
                 else:
@@ -199,14 +202,14 @@ Select an option below to manage your copy trading:"""
                         ])
 
                     management_buttons.append([
-                        InlineKeyboardButton(text="↩️ Back to Copy Trading", callback_data="copytrade_back")
+                        InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")
                     ])
 
                     await callback.message.edit_text(
-                        "🔄 <b>Manage Active Leaders</b>\n\n"
+                        "✏️ <b>Edit Leaders</b>\n\n"
                         "Select a leader to modify their settings:\n\n"
-                        "🟢 = Active subscription\n"
-                        "🔴 = Inactive subscription",
+                        "🟢 = Active leader\n"
+                        "🔴 = Inactive leader",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=management_buttons)
                     )
@@ -232,6 +235,32 @@ Select an option below to manage your copy trading:"""
                 else:
                     await callback.answer("❌ Leader not found")
 
+            elif action.startswith("toggle_"):
+                # Handle leader pause/resume
+                leader_prefix = action.replace("toggle_", "")
+                await self._handle_leader_toggle(callback, user_id, leader_prefix)
+
+            elif action.startswith("ratio_"):
+                # Handle ratio editing
+                leader_prefix = action.replace("ratio_", "")
+                await self._handle_ratio_edit(callback, user_id, leader_prefix, state)
+
+            elif action.startswith("remove_"):
+                # Handle leader removal
+                leader_prefix = action.replace("remove_", "")
+                await self._handle_leader_removal(callback, user_id, leader_prefix)
+
+            elif action == "ratios":
+                # Handle set copy ratios (moved from manage leaders to control room)
+                await self._handle_set_copy_ratios(callback, user_id)
+
+            elif action.startswith("confirm_remove_"):
+                # Handle confirmed leader removal
+                leader_prefix = action.replace("confirm_remove_", "")
+                await self._handle_confirmed_removal(callback, user_id, leader_prefix)
+
+            # Removed popular leaders functionality - Add Leader goes directly to address entry
+
             await callback.answer()
 
         except Exception as e:
@@ -247,19 +276,19 @@ Select an option below to manage your copy trading:"""
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="➕ Add New Leader",
+                        text="➕ Add Leader",
                         callback_data="copytrade_add_leader"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="📋 View Subscriptions",
+                        text="📋 View Leaders",
                         callback_data="copytrade_view_subs"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text="🔄 Manage Active Leaders",
+                        text="✏️ Edit Leaders",
                         callback_data="copytrade_manage"
                     )
                 ],
@@ -270,18 +299,11 @@ Select an option below to manage your copy trading:"""
             total_subs = len(subscriptions)
             active_count = len(active_subs)
 
-            copytrade_text = f"""📈 <b>Copy Trading Management</b>
+            copytrade_text = f"""🏠 Main Menu > 📊 Manage leaders
 
-<b>Current Status:</b>
-• Total Leaders: <code>{total_subs}</code>
-• Active: <code>{active_count}</code>
-• Inactive: <code>{total_subs - active_count}</code>
+📊 <b>Manage Leaders</b>
 
-<b>Account Settings:</b>
-• API Keys: <code>{'✅ Configured' if user_data.get('encrypted_api_key') else '❌ Not Set'}</code>
-• Wallet: <code>{'✅ Connected' if user_data.get('wallet_address') else '❌ Not Set'}</code>
-
-Select an option below to manage your copy trading:"""
+Manage the traders you want to copy and their settings."""
 
             await message.edit_text(copytrade_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -343,7 +365,7 @@ Select an action:"""
             logger.error("Show leader management error", user_id=user_id, error=str(e))
 
     async def process_leader_address(self, message: Message, state: FSMContext):
-        """Process leader address input"""
+        """Process leader address input for custom address entry"""
         user_id = message.from_user.id
 
         try:
@@ -351,29 +373,65 @@ Select an action:"""
 
             # Basic validation for Ethereum address format
             if not address.startswith('0x') or len(address) != 42:
-                await message.reply("❌ Invalid address format. Must be a valid Ethereum address (0x...). Please try again:")
+                keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="copytrade_back")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
+
+                await message.reply(
+                    "❌ <b>Invalid Address Format</b>\n\n"
+                    "Address must be a valid Ethereum address starting with 0x and 42 characters long.\n\n"
+                    "<b>Example:</b> <code>0x1234567890abcdef1234567890abcdef12345678</code>\n\n"
+                    "Please try again:",
+                    parse_mode="HTML",
+                    reply_markup=keyboard
+                )
                 return
 
             # Check if user is already subscribed to this leader
             subscriptions = await self.db.get_user_subscriptions(user_id)
             for sub in subscriptions:
                 if sub.get("leader_address", "").lower() == address.lower():
-                    await message.reply("❌ You are already subscribed to this leader. Please enter a different address:")
+                    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="❌ Cancel", callback_data="copytrade_back")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+
+                    await message.reply(
+                        "❌ <b>Leader Already Added</b>\n\n"
+                        f"You already have this leader in your list:\n"
+                        f"<code>{address[:6]}...{address[-4:]}</code>\n\n"
+                        "Please try a different address:",
+                        parse_mode="HTML",
+                        reply_markup=keyboard
+                    )
+                    await state.clear()
                     return
 
-            # Store address in state and move to ratio input
+            # Store address and show ratio selection with inline buttons
             await state.update_data(leader_address=address)
-            await state.set_state(LeaderSetupStates.waiting_for_ratio)
+            await state.clear()  # Clear state since we're moving to inline interface
+
+            # Show ratio selection inline interface
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="10%", callback_data=f"copytrade_add_ratio_10_{address[:10]}"),
+                    InlineKeyboardButton(text="25%", callback_data=f"copytrade_add_ratio_25_{address[:10]}")
+                ],
+                [
+                    InlineKeyboardButton(text="50%", callback_data=f"copytrade_add_ratio_50_{address[:10]}"),
+                    InlineKeyboardButton(text="100%", callback_data=f"copytrade_add_ratio_100_{address[:10]}")
+                ],
+                [InlineKeyboardButton(text="↩️ Back to Add Leader", callback_data="copytrade_add_leader")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
 
             await message.reply(
-                "📊 <b>Copy Ratio</b>\n\n"
-                f"Leader address: <code>{address[:6]}...{address[-4:]}</code>\n\n"
-                "Please enter your copy ratio as a percentage (1-100):\n\n"
-                "Examples:\n"
-                "• <code>10</code> = Copy 10% of leader's position size\n"
-                "• <code>50</code> = Copy 50% of leader's position size\n"
-                "• <code>100</code> = Copy 100% of leader's position size",
-                parse_mode="HTML"
+                f"📊 <b>Select Copy Ratio</b>\n\n"
+                f"<b>Leader Address:</b> <code>{address[:6]}...{address[-4:]}</code>\n\n"
+                f"Choose what percentage of this leader's position size you want to copy:",
+                parse_mode="HTML",
+                reply_markup=keyboard
             )
 
         except Exception as e:
@@ -398,28 +456,78 @@ Select an action:"""
             # Convert to decimal (0.01 to 1.0)
             copy_ratio = ratio_pct / 100.0
 
-            # Store ratio in state and move to confirmation
-            await state.update_data(copy_ratio=copy_ratio, copy_ratio_pct=ratio_pct)
-            await state.set_state(LeaderSetupStates.waiting_for_confirmation)
-
-            # Get stored address for confirmation
+            # Get stored data to check if this is editing or new leader
             state_data = await state.get_data()
-            leader_address = state_data.get("leader_address")
+            editing_leader_address = state_data.get("editing_leader_address")
 
-            confirmation_text = f"""✅ <b>Confirm Leader Subscription</b>
+            if editing_leader_address:
+                # This is editing an existing leader's ratio
+                editing_leader_name = state_data.get("editing_leader_name", "Unknown")
 
-<b>Leader Details:</b>
-• Address: <code>{leader_address[:6]}...{leader_address[-4:]}</code>
-• Copy Ratio: <code>{ratio_pct:.1f}%</code>
+                # Update the ratio in database
+                success = await self.db.update_subscription_ratio(user_id, editing_leader_address, copy_ratio)
 
-<b>⚠️ This will:</b>
-• Create a new subscription to this leader
-• Start copying their trades automatically
-• Use your configured risk settings
+                if success:
+                    await message.reply(
+                        f"✅ <b>Copy Ratio Updated!</b>\n\n"
+                        f"Leader: <code>{editing_leader_name}</code>\n"
+                        f"New ratio: <code>{ratio_pct:.1f}%</code>",
+                        parse_mode="HTML",
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_manage")]
+                        ])
+                    )
+                else:
+                    await message.reply("❌ Failed to update copy ratio. Please try again later.")
 
-Type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:"""
+                await state.clear()
+            else:
+                # This is new leader setup - create the leader directly (inactive by default)
+                leader_address = state_data.get("leader_address")
 
-            await message.reply(confirmation_text, parse_mode="HTML")
+                if not leader_address:
+                    await message.reply("❌ Error: Missing leader address. Please start over.")
+                    await state.clear()
+                    return
+
+                # Create leader if doesn't exist
+                leader_name = f"Trader {leader_address[:8]}..."
+                await self.db.create_leader(leader_address, leader_name)
+
+                # Create subscription (inactive by default)
+                success = await self.db.create_subscription(user_id, leader_address, copy_ratio)
+
+                if success:
+                    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="📋 View Leaders", callback_data="copytrade_view_subs")],
+                        [InlineKeyboardButton(text="➕ Add Another Leader", callback_data="copytrade_add_leader")],
+                        [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+
+                    await message.reply(
+                        f"✅ <b>Leader Added Successfully!</b>\n\n"
+                        f"<b>Address:</b> <code>{leader_address[:6]}...{leader_address[-4:]}</code>\n"
+                        f"<b>Copy Ratio:</b> <code>{ratio_pct:.1f}%</code>\n"
+                        f"<b>Status:</b> <code>🔴 Inactive</code>\n\n"
+                        f"🎉 Leader added to your list!\n"
+                        f"Use <b>Control Room → Start Copy Trading</b> to activate.",
+                        parse_mode="HTML",
+                        reply_markup=keyboard
+                    )
+                else:
+                    await message.reply(
+                        "❌ <b>Failed to Add Leader</b>\n\n"
+                        "Unable to create subscription. Please try again later.",
+                        parse_mode="HTML",
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                            [InlineKeyboardButton(text="🔄 Try Again", callback_data="copytrade_add_leader")],
+                            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")],
+                            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                        ])
+                    )
+
+                await state.clear()
 
         except ValueError:
             await message.reply("❌ Invalid number format. Please enter a number between 1 and 100:")
@@ -429,54 +537,234 @@ Type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:"""
             await state.clear()
 
     async def process_leader_confirmation(self, message: Message, state: FSMContext):
-        """Process leader subscription confirmation"""
+        """Process leader subscription confirmation - DEPRECATED: Use inline buttons instead"""
         user_id = message.from_user.id
 
+        # Redirect to inline interface
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="➕ Add Leader", callback_data="copytrade_add_leader")],
+            [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_back")],
+            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+        ])
+
+        await message.reply(
+            "ℹ️ <b>Use Inline Interface</b>\n\n"
+            "Please use the button interface to add leaders.\n"
+            "Text-based commands are no longer supported.",
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
+        await state.clear()
+
+    async def _handle_leader_toggle(self, callback: CallbackQuery, user_id: int, leader_prefix: str):
+        """Handle toggling leader active/inactive status"""
         try:
-            confirmation = message.text.strip().upper()
+            # Find the leader
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+            selected_sub = None
 
-            if confirmation == "CONFIRM":
-                # Get stored data from state
-                state_data = await state.get_data()
-                leader_address = state_data.get("leader_address")
-                copy_ratio = state_data.get("copy_ratio")
+            for sub in subscriptions:
+                if sub.get("leader_address", "").startswith(leader_prefix):
+                    selected_sub = sub
+                    break
 
-                if not leader_address or not copy_ratio:
-                    await message.reply("❌ Error: Missing subscription data. Please start over with /copytrade")
-                    await state.clear()
-                    return
+            if not selected_sub:
+                await callback.answer("❌ Leader not found")
+                return
 
-                # Create leader if doesn't exist
-                leader_name = f"Trader {leader_address[:8]}..."
-                await self.db.create_leader(leader_address, leader_name)
+            # Toggle status
+            current_status = selected_sub.get("is_active", False)
+            new_status = not current_status
+            leader_id = selected_sub.get("id") or selected_sub.get("leader_id")
 
-                # Create subscription
-                success = await self.db.create_subscription(user_id, leader_address, copy_ratio)
+            success = await self.db.toggle_subscription_status(leader_id, new_status)
 
-                if success:
-                    await message.reply(
-                        "✅ <b>Leader Subscription Created!</b>\n\n"
-                        f"You are now subscribed to <code>{leader_address[:6]}...{leader_address[-4:]}</code>\n"
-                        f"Copy ratio: <code>{copy_ratio*100:.1f}%</code>\n\n"
-                        "Use /copy_start to begin copy trading!",
-                        parse_mode="HTML"
-                    )
-                else:
-                    await message.reply("❌ Failed to create subscription. Please try again later.")
-
-            elif confirmation == "CANCEL":
-                await message.reply("❌ Leader subscription cancelled.")
-
+            if success:
+                status_text = "activated" if new_status else "paused"
+                await callback.answer(f"✅ Leader {status_text}")
+                # Refresh the leader management view
+                await self._show_leader_management(callback.message, user_id, {
+                    **selected_sub, "is_active": new_status
+                })
             else:
-                await message.reply("❌ Please type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:", parse_mode="HTML")
-                return  # Don't clear state, wait for proper response
-
-            await state.clear()
+                await callback.answer("❌ Failed to update leader status")
 
         except Exception as e:
-            logger.error("Process leader confirmation error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error processing confirmation. Please try again later.")
-            await state.clear()
+            logger.error("Leader toggle error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error updating leader status")
+
+    async def _handle_ratio_edit(self, callback: CallbackQuery, user_id: int, leader_prefix: str, state: FSMContext):
+        """Handle editing leader copy ratio"""
+        try:
+            # Find the leader
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+            selected_sub = None
+
+            for sub in subscriptions:
+                if sub.get("leader_address", "").startswith(leader_prefix):
+                    selected_sub = sub
+                    break
+
+            if not selected_sub:
+                await callback.answer("❌ Leader not found")
+                return
+
+            # Store leader info in state for ratio update
+            await state.update_data(
+                editing_leader_address=selected_sub.get("leader_address"),
+                editing_leader_name=selected_sub.get("leader_name", "Unknown")
+            )
+            await state.set_state(LeaderSetupStates.waiting_for_ratio)
+
+            leader_name = selected_sub.get("leader_name", "Unknown")
+            current_ratio = selected_sub.get("copy_ratio", 0) * 100
+
+            await callback.message.edit_text(
+                f"📊 <b>Edit Copy Ratio</b>\n\n"
+                f"Leader: <code>{leader_name}</code>\n"
+                f"Current ratio: <code>{current_ratio:.1f}%</code>\n\n"
+                f"Enter new copy ratio (1-100):",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="❌ Cancel", callback_data="copytrade_manage")]
+                ])
+            )
+
+        except Exception as e:
+            logger.error("Ratio edit error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error editing ratio")
+
+    async def _handle_leader_removal(self, callback: CallbackQuery, user_id: int, leader_prefix: str):
+        """Handle removing a leader"""
+        try:
+            # Find the leader
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+            selected_sub = None
+
+            for sub in subscriptions:
+                if sub.get("leader_address", "").startswith(leader_prefix):
+                    selected_sub = sub
+                    break
+
+            if not selected_sub:
+                await callback.answer("❌ Leader not found")
+                return
+
+            leader_name = selected_sub.get("leader_name", "Unknown")
+            leader_addr = selected_sub.get("leader_address", "")
+
+            # Show confirmation dialog
+            confirmation_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="✅ Yes, Remove", callback_data=f"copytrade_confirm_remove_{leader_prefix}"),
+                    InlineKeyboardButton(text="❌ Cancel", callback_data=f"copytrade_leader_{leader_prefix}")
+                ]
+            ])
+
+            await callback.message.edit_text(
+                f"🗑️ <b>Remove Leader</b>\n\n"
+                f"Are you sure you want to remove this leader?\n\n"
+                f"<b>Leader:</b> {leader_name}\n"
+                f"<b>Address:</b> <code>{leader_addr[:6]}...{leader_addr[-4:]}</code>\n\n"
+                f"⚠️ <b>This action cannot be undone.</b>",
+                parse_mode="HTML",
+                reply_markup=confirmation_keyboard
+            )
+
+        except Exception as e:
+            logger.error("Leader removal error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error removing leader")
+
+    async def _handle_set_copy_ratios(self, callback: CallbackQuery, user_id: int):
+        """Handle bulk copy ratio setting (moved from manage leaders to control room)"""
+        try:
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+
+            if not subscriptions:
+                await callback.message.edit_text(
+                    "🎯 <b>Set Copy Ratios</b>\n\n"
+                    "❌ <b>No leaders found</b>\n\n"
+                    "Add some leaders first before setting ratios.",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="↩️ Back to Control Room", callback_data="hub_copycontrol")]
+                    ])
+                )
+                return
+
+            # Build ratio management interface
+            ratio_text = "🎯 <b>Set Copy Ratios</b>\n\n"
+            ratio_buttons = []
+
+            for sub in subscriptions[:5]:  # Limit to 5 for UI
+                leader_name = sub.get("leader_name", "Unknown")
+                current_ratio = sub.get("copy_ratio", 0) * 100
+                leader_addr = sub.get("leader_address", "")
+
+                ratio_text += f"• <b>{leader_name}</b>: {current_ratio:.1f}%\n"
+                ratio_buttons.append([
+                    InlineKeyboardButton(
+                        text=f"📊 {leader_name} ({current_ratio:.1f}%)",
+                        callback_data=f"copytrade_ratio_{leader_addr[:10]}"
+                    )
+                ])
+
+            ratio_buttons.append([
+                InlineKeyboardButton(text="↩️ Back to Control Room", callback_data="hub_copycontrol")
+            ])
+
+            await callback.message.edit_text(
+                ratio_text,
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=ratio_buttons)
+            )
+
+        except Exception as e:
+            logger.error("Set copy ratios error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error loading copy ratios")
+
+    async def _handle_confirmed_removal(self, callback: CallbackQuery, user_id: int, leader_prefix: str):
+        """Handle confirmed leader removal"""
+        try:
+            # Find the leader
+            subscriptions = await self.db.get_user_subscriptions(user_id)
+            selected_sub = None
+
+            for sub in subscriptions:
+                if sub.get("leader_address", "").startswith(leader_prefix):
+                    selected_sub = sub
+                    break
+
+            if not selected_sub:
+                await callback.answer("❌ Leader not found")
+                return
+
+            leader_name = selected_sub.get("leader_name", "Unknown")
+            leader_id = selected_sub.get("id") or selected_sub.get("leader_id")
+
+            # Remove the subscription
+            success = await self.db.remove_leader_subscription(user_id, selected_sub.get("leader_address"))
+
+            if success:
+                await callback.message.edit_text(
+                    f"✅ <b>Leader Removed</b>\n\n"
+                    f"Successfully removed <b>{leader_name}</b> from your leaders list.",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="↩️ Back to Manage Leaders", callback_data="copytrade_manage")]
+                    ])
+                )
+                await callback.answer("✅ Leader removed successfully")
+            else:
+                await callback.answer("❌ Failed to remove leader")
+                # Return to leader management
+                await self._show_leader_management(callback.message, user_id, selected_sub)
+
+        except Exception as e:
+            logger.error("Confirmed removal error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error removing leader")
+
+    # Removed popular leaders functionality - Add Leader goes directly to address entry
 
     def get_router(self) -> Router:
         """Get the configured router"""
