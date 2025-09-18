@@ -26,6 +26,8 @@ class SettingsStates(StatesGroup):
     """States for settings modification flow"""
 
     waiting_for_max_position_size = State()
+    waiting_for_take_profit = State()
+    waiting_for_stop_loss = State()
     waiting_for_max_daily_loss = State()
     waiting_for_max_leverage = State()
 

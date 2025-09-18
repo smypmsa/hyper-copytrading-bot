@@ -36,6 +36,7 @@ class NavigationHandler:
             keyboard.extend([
                 [InlineKeyboardButton(text="📊 Manage leaders", callback_data="hub_copytrade")],
                 [InlineKeyboardButton(text="🔄 Control room", callback_data="hub_copycontrol")],
+                [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
                 [
                     InlineKeyboardButton(text="👛 Wallet", callback_data="hub_wallet"),
                     InlineKeyboardButton(text="⚙️ Settings", callback_data="hub_settings")
@@ -84,7 +85,7 @@ class NavigationHandler:
         ]
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
-    def create_breadcrumb_text(self, current_section: str) -> str:
+    def create_breadcrumb_text(self, current_section: str, subsection: str = None) -> str:
         """Create breadcrumb navigation text"""
         breadcrumb_map = {
             "main": "🏠 Main Menu",
@@ -92,11 +93,24 @@ class NavigationHandler:
             "settings": "🏠 Main Menu > ⚙️ Settings",
             "copytrade": "🏠 Main Menu > 📊 Manage leaders",
             "copycontrol": "🏠 Main Menu > 🔄 Control room",
+            "monitor": "🏠 Main Menu > 📊 Monitor",
             "status": "🏠 Main Menu > 📈 Status",
             "help": "🏠 Main Menu > ❓ Help",
             "register": "🏠 Main Menu > 🔐 Register"
         }
-        return breadcrumb_map.get(current_section, "🏠 Main Menu")
+
+        base_breadcrumb = breadcrumb_map.get(current_section, "🏠 Main Menu")
+
+        if subsection:
+            subsection_map = {
+                "open_orders": "📋 Open Orders",
+                "open_positions": "📈 Open Positions",
+                "history": "📜 History"
+            }
+            if subsection in subsection_map:
+                return f"{base_breadcrumb} > {subsection_map[subsection]}"
+
+        return base_breadcrumb
 
     async def show_main_hub(self, callback: CallbackQuery, state: FSMContext = None):
         """Show the main navigation hub"""
@@ -166,6 +180,10 @@ Register to get started."""
                 # Show copy control menu
                 await self._show_copy_control(callback, state)
 
+            elif action == "hub_monitor":
+                # Show monitor menu
+                await self._show_monitor(callback, state)
+
             elif action == "hub_status":
                 # Show enhanced status
                 await self._show_status(callback, state)
@@ -177,6 +195,14 @@ Register to get started."""
             elif action == "hub_register":
                 # Route to registration with navigation context
                 await self._route_to_register(callback, state)
+
+            # Monitor callbacks
+            elif action == "monitor_open_orders":
+                await self._show_open_orders(callback)
+            elif action == "monitor_open_positions":
+                await self._show_open_positions(callback)
+            elif action == "monitor_history":
+                await self._show_trade_history(callback)
 
         except Exception as e:
             logger.error("Hub navigation error", user_id=user_id, action=action, error=str(e))
@@ -238,21 +264,43 @@ Manage your Hyperliquid wallet and API keys securely."""
             )
             return
 
-        # Create settings menu with navigation context
+        # Get current user settings for display
+        settings = await self.db.get_user_settings(user_id)
+
+        # TODO: Backend - add take_profit and stop_loss columns to user_settings table
+        # TODO: Backend - update get_user_settings to return take_profit/stop_loss defaults
+
+        # Create settings menu with navigation context (new TP/SL layout)
         breadcrumb = self.create_breadcrumb_text("settings")
         settings_text = f"""{breadcrumb}
 
-⚙️ <b>Risk Management Settings</b>
+⚙️ <b>Settings</b>
 
-Configure your trading parameters and risk limits."""
+Configure your trading parameters and preferences."""
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="📊 View All Settings", callback_data="settings_view")],
-            [InlineKeyboardButton(text="💰 Position Size", callback_data="settings_position_size")],
-            [InlineKeyboardButton(text="📉 Daily Loss Limit", callback_data="settings_daily_loss")],
-            [InlineKeyboardButton(text="⚡ Max Leverage", callback_data="settings_leverage")],
-            [InlineKeyboardButton(text="🎚️ Risk Level", callback_data="settings_risk_level")],
-            [InlineKeyboardButton(text="🔔 Notifications", callback_data="settings_notifications")],
+            [
+                InlineKeyboardButton(
+                    text=f"📈 TP: {settings.get('take_profit', 10)}%",
+                    callback_data="settings_take_profit"
+                ),
+                InlineKeyboardButton(
+                    text=f"📉 SL: {settings.get('stop_loss', 5)}%",
+                    callback_data="settings_stop_loss"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"💰 Max Position: ${settings['max_position_size']}",
+                    callback_data="settings_max_position"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"🔔 Notifications: {'✅' if settings['notifications_enabled'] else '❌'}",
+                    callback_data="settings_notifications"
+                )
+            ],
             [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
         ])
 
@@ -358,6 +406,140 @@ Control your copy trading operations.
 
         await callback.message.edit_text(
             copycontrol_text,
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
+
+    async def _show_monitor(self, callback: CallbackQuery, state: FSMContext):
+        """Show monitor menu with trading activity options"""
+        user_id = callback.from_user.id
+
+        # Check if user is registered
+        user_data = await self.db.get_user(user_id)
+        if not user_data:
+            await callback.message.edit_text(
+                "❌ <b>Registration Required</b>\n\n"
+                "Please register your account first.",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
+            )
+            return
+
+        # TODO: Backend - implement get_open_orders() to fetch current pending orders
+        # TODO: Backend - implement get_open_positions() to fetch current active positions
+        # TODO: Backend - implement get_trade_history() to fetch completed trades
+        # TODO: Backend - add orders table with columns: id, user_id, symbol, side, size, price, status, created_at
+        # TODO: Backend - add positions table with columns: id, user_id, symbol, size, entry_price, current_pnl, created_at
+        # TODO: Backend - add trades table with columns: id, user_id, symbol, side, size, entry_price, exit_price, pnl, created_at, closed_at
+
+        breadcrumb = self.create_breadcrumb_text("monitor")
+        monitor_text = f"""{breadcrumb}
+
+📊 <b>Monitor</b>
+
+View your trading activity and performance."""
+
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📋 Open Orders", callback_data="monitor_open_orders")],
+            [InlineKeyboardButton(text="📈 Open Positions", callback_data="monitor_open_positions")],
+            [InlineKeyboardButton(text="📜 History", callback_data="monitor_history")],
+            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+        ])
+
+        await callback.message.edit_text(
+            monitor_text,
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
+
+    async def _show_open_orders(self, callback: CallbackQuery):
+        """Show open orders with TODO placeholders"""
+        # TODO: Backend - implement get_open_orders() database method
+        # TODO: Backend - fetch pending orders from orders table
+        # TODO: Backend - display order details: symbol, side, size, price, status
+
+        breadcrumb = self.create_breadcrumb_text("monitor", "open_orders")
+        orders_text = f"""{breadcrumb}
+
+📋 <b>Open Orders</b>
+
+Your current pending orders.
+
+⚠️ <b>Coming Soon!</b>
+
+Order monitoring functionality will be available in a future update."""
+
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_open_orders")],
+            [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
+            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+        ])
+
+        await callback.message.edit_text(
+            orders_text,
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
+
+    async def _show_open_positions(self, callback: CallbackQuery):
+        """Show open positions with TODO placeholders"""
+        # TODO: Backend - implement get_open_positions() database method
+        # TODO: Backend - fetch active positions from positions table
+        # TODO: Backend - display position details: symbol, size, entry_price, current_pnl, unrealized_pnl
+
+        breadcrumb = self.create_breadcrumb_text("monitor", "open_positions")
+        positions_text = f"""{breadcrumb}
+
+📈 <b>Open Positions</b>
+
+Your current active positions.
+
+⚠️ <b>Coming Soon!</b>
+
+Position monitoring functionality will be available in a future update."""
+
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_open_positions")],
+            [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
+            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+        ])
+
+        await callback.message.edit_text(
+            positions_text,
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
+
+    async def _show_trade_history(self, callback: CallbackQuery):
+        """Show trade history with TODO placeholders"""
+        # TODO: Backend - implement get_trade_history() database method
+        # TODO: Backend - fetch completed trades from trades table
+        # TODO: Backend - display trade details: symbol, side, size, entry_price, exit_price, pnl, closed_at
+        # TODO: Backend - add pagination for large trade histories
+        # TODO: Backend - add filtering by date range, symbol, profit/loss
+
+        breadcrumb = self.create_breadcrumb_text("monitor", "history")
+        history_text = f"""{breadcrumb}
+
+📜 <b>History</b>
+
+Your completed trades and performance.
+
+⚠️ <b>Coming Soon!</b>
+
+Trade history functionality will be available in a future update."""
+
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_history")],
+            [InlineKeyboardButton(text="📊 Monitor", callback_data="hub_monitor")],
+            [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+        ])
+
+        await callback.message.edit_text(
+            history_text,
             parse_mode="HTML",
             reply_markup=keyboard
         )

@@ -35,16 +35,16 @@ class SettingsHandlers:
 
         # Settings flow states
         self.router.message.register(
+            self.process_take_profit,
+            StateFilter(SettingsStates.waiting_for_take_profit),
+        )
+        self.router.message.register(
+            self.process_stop_loss,
+            StateFilter(SettingsStates.waiting_for_stop_loss),
+        )
+        self.router.message.register(
             self.process_max_position_size,
             StateFilter(SettingsStates.waiting_for_max_position_size),
-        )
-        self.router.message.register(
-            self.process_max_daily_loss,
-            StateFilter(SettingsStates.waiting_for_max_daily_loss),
-        )
-        self.router.message.register(
-            self.process_max_leverage,
-            StateFilter(SettingsStates.waiting_for_max_leverage),
         )
 
     async def handle_settings(self, message: Message, state: FSMContext):
@@ -64,26 +64,25 @@ class SettingsHandlers:
             # Get current user settings
             settings = await self.db.get_user_settings(user_id)
 
-            # Create inline keyboard for settings menu with hub navigation (2x2 grid + single rows)
+            # TODO: Backend - add take_profit and stop_loss columns to user_settings table
+            # TODO: Backend - update get_user_settings to return take_profit/stop_loss defaults
+
+            # Create inline keyboard for new settings layout: TP/SL side by side, then max position, then notifications
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=f"💰 Max Position: ${settings['max_position_size']}",
-                        callback_data="settings_max_position"
+                        text=f"📈 TP: {settings.get('take_profit', 10)}%",
+                        callback_data="settings_take_profit"
                     ),
                     InlineKeyboardButton(
-                        text=f"📉 Max Daily Loss: ${settings['max_daily_loss']}",
-                        callback_data="settings_max_loss"
+                        text=f"📉 SL: {settings.get('stop_loss', 5)}%",
+                        callback_data="settings_stop_loss"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"⚡ Max Leverage: {settings['max_leverage']}x",
-                        callback_data="settings_max_leverage"
-                    ),
-                    InlineKeyboardButton(
-                        text=f"🎯 Risk Level: {(settings['risk_level'] or 'medium').title()}",
-                        callback_data="settings_risk_level"
+                        text=f"💰 Max Position: ${settings['max_position_size']}",
+                        callback_data="settings_max_position"
                     )
                 ],
                 [
@@ -98,16 +97,9 @@ class SettingsHandlers:
             breadcrumb = self.navigation_handler.create_breadcrumb_text("settings")
             settings_text = f"""{breadcrumb}
 
-⚙️ <b>Settings Menu</b>
+⚙️ <b>Settings</b>
 
-<b>Current Settings:</b>
-• Max Position Size: <code>${settings['max_position_size']}</code>
-• Max Daily Loss: <code>${settings['max_daily_loss']}</code>
-• Max Leverage: <code>{settings['max_leverage']}x</code>
-• Risk Level: <code>{(settings['risk_level'] or 'medium').title()}</code>
-• Notifications: <code>{'Enabled' if settings['notifications_enabled'] else 'Disabled'}</code>
-
-Click any setting below to modify it:"""
+Configure your trading parameters and preferences."""
 
             await message.reply(settings_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -122,81 +114,100 @@ Click any setting below to modify it:"""
 
         try:
             await callback.answer()  # Acknowledge callback early
-            if action == "max_position":
+
+            if action == "take_profit":
+                # Create TP selection keyboard with predefined options
+                tp_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [
+                        InlineKeyboardButton(text="5%", callback_data="settings_tp_5"),
+                        InlineKeyboardButton(text="10%", callback_data="settings_tp_10"),
+                        InlineKeyboardButton(text="20%", callback_data="settings_tp_20")
+                    ],
+                    [InlineKeyboardButton(text="✏️ Custom", callback_data="settings_tp_custom")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
+
+                await callback.message.edit_text(
+                    "📈 <b>Take Profit</b>\n\n"
+                    "Choose your take profit percentage or enter a custom value:",
+                    parse_mode="HTML",
+                    reply_markup=tp_keyboard
+                )
+
+            elif action == "stop_loss":
+                # Create SL selection keyboard with predefined options
+                sl_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [
+                        InlineKeyboardButton(text="5%", callback_data="settings_sl_5"),
+                        InlineKeyboardButton(text="10%", callback_data="settings_sl_10"),
+                        InlineKeyboardButton(text="20%", callback_data="settings_sl_20")
+                    ],
+                    [InlineKeyboardButton(text="✏️ Custom", callback_data="settings_sl_custom")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
+
+                await callback.message.edit_text(
+                    "📉 <b>Stop Loss</b>\n\n"
+                    "Choose your stop loss percentage or enter a custom value:",
+                    parse_mode="HTML",
+                    reply_markup=sl_keyboard
+                )
+
+            elif action.startswith("tp_"):
+                value = action.replace("tp_", "")
+                if value == "custom":
+                    await state.set_state(SettingsStates.waiting_for_take_profit)
+                    cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+                    await callback.message.edit_text(
+                        "📈 <b>Custom Take Profit</b>\n\n"
+                        "Enter your take profit percentage (1-100):\n"
+                        "Example: 15",
+                        parse_mode="HTML",
+                        reply_markup=cancel_keyboard
+                    )
+                else:
+                    # Set predefined TP value
+                    # TODO: Backend - implement take_profit in update_user_settings database method
+                    await self.db.update_user_settings(user_id, {"take_profit": int(value)})
+                    await callback.answer(f"Take profit set to {value}% ✅")
+                    await self._show_settings_menu(callback.message, user_id)
+
+            elif action.startswith("sl_"):
+                value = action.replace("sl_", "")
+                if value == "custom":
+                    await state.set_state(SettingsStates.waiting_for_stop_loss)
+                    cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+                    await callback.message.edit_text(
+                        "📉 <b>Custom Stop Loss</b>\n\n"
+                        "Enter your stop loss percentage (1-100):\n"
+                        "Example: 8",
+                        parse_mode="HTML",
+                        reply_markup=cancel_keyboard
+                    )
+                else:
+                    # Set predefined SL value
+                    # TODO: Backend - implement stop_loss in update_user_settings database method
+                    await self.db.update_user_settings(user_id, {"stop_loss": int(value)})
+                    await callback.answer(f"Stop loss set to {value}% ✅")
+                    await self._show_settings_menu(callback.message, user_id)
+
+            elif action == "max_position":
                 await state.set_state(SettingsStates.waiting_for_max_position_size)
 
-                # Create keyboard with cancel option
                 cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="❌ Cancel", callback_data="settings_cancel")],
-                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
                     "💰 <b>Max Position Size</b>\n\n"
                     "Enter the maximum position size in USD:\n"
-                    "Example: 1000\n\n"
-                    "Or use the buttons below to cancel:",
+                    "Example: 1000",
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard
-                )
-
-            elif action == "max_loss":
-                await state.set_state(SettingsStates.waiting_for_max_daily_loss)
-
-                # Create keyboard with cancel option
-                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="❌ Cancel", callback_data="settings_cancel")],
-                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
-                ])
-
-                await callback.message.edit_text(
-                    "📉 <b>Max Daily Loss</b>\n\n"
-                    "Enter the maximum daily loss in USD:\n"
-                    "Example: 100\n\n"
-                    "Or use the buttons below to cancel:",
-                    parse_mode="HTML",
-                    reply_markup=cancel_keyboard
-                )
-
-            elif action == "max_leverage":
-                await state.set_state(SettingsStates.waiting_for_max_leverage)
-
-                # Create keyboard with cancel option
-                cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="❌ Cancel", callback_data="settings_cancel")],
-                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
-                ])
-
-                await callback.message.edit_text(
-                    "⚡ <b>Max Leverage</b>\n\n"
-                    "Enter the maximum leverage (1-20):\n"
-                    "Example: 5\n\n"
-                    "Or use the buttons below to cancel:",
-                    parse_mode="HTML",
-                    reply_markup=cancel_keyboard
-                )
-
-            elif action == "risk_level":
-                # Create risk level selection keyboard
-                risk_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [
-                        InlineKeyboardButton(text="🟢 Low", callback_data="settings_risk_low"),
-                        InlineKeyboardButton(text="🟡 Medium", callback_data="settings_risk_medium"),
-                        InlineKeyboardButton(text="🔴 High", callback_data="settings_risk_high")
-                    ],
-                    [
-                        InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")
-                    ]
-                ])
-
-                await callback.message.edit_text(
-                    "🎯 <b>Risk Level</b>\n\n"
-                    "Select your risk level:\n"
-                    "• <b>Low:</b> Conservative approach\n"
-                    "• <b>Medium:</b> Balanced approach\n"
-                    "• <b>High:</b> Aggressive approach",
-                    parse_mode="HTML",
-                    reply_markup=risk_keyboard
                 )
 
             elif action == "notifications":
@@ -212,36 +223,6 @@ Click any setting below to modify it:"""
                 await callback.answer(f"Notifications {status} ✅")
 
                 # Refresh the settings menu
-                await self._show_settings_menu(callback.message, user_id)
-
-            elif action == "view_all":
-                settings = await self.db.get_user_settings(user_id)
-
-                all_settings_text = f"""📊 <b>All Settings</b>
-
-💰 <b>Max Position Size:</b> ${settings['max_position_size']}
-📉 <b>Max Daily Loss:</b> ${settings['max_daily_loss']}
-⚡ <b>Max Leverage:</b> {settings['max_leverage']}x
-🎯 <b>Risk Level:</b> {(settings['risk_level'] or 'medium').title()}
-🔔 <b>Notifications:</b> {'Enabled' if settings['notifications_enabled'] else 'Disabled'}
-
-<i>These settings control your risk management and trading behavior.</i>"""
-
-                back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
-                ])
-
-                await callback.message.edit_text(
-                    all_settings_text,
-                    parse_mode="HTML",
-                    reply_markup=back_keyboard
-                )
-
-            elif action.startswith("risk_"):
-                risk_level = action.replace("risk_", "")
-                await self.db.update_user_settings(user_id, {"risk_level": risk_level})
-
-                await callback.answer(f"Risk level set to {risk_level.title()} ✅")
                 await self._show_settings_menu(callback.message, user_id)
 
             elif action == "back":
@@ -264,22 +245,18 @@ Click any setting below to modify it:"""
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=f"💰 Max Position: ${settings['max_position_size']}",
-                        callback_data="settings_max_position"
+                        text=f"📈 TP: {settings.get('take_profit', 10)}%",
+                        callback_data="settings_take_profit"
                     ),
                     InlineKeyboardButton(
-                        text=f"📉 Max Daily Loss: ${settings['max_daily_loss']}",
-                        callback_data="settings_max_loss"
+                        text=f"📉 SL: {settings.get('stop_loss', 5)}%",
+                        callback_data="settings_stop_loss"
                     )
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"⚡ Max Leverage: {settings['max_leverage']}x",
-                        callback_data="settings_max_leverage"
-                    ),
-                    InlineKeyboardButton(
-                        text=f"🎯 Risk Level: {(settings['risk_level'] or 'medium').title()}",
-                        callback_data="settings_risk_level"
+                        text=f"💰 Max Position: ${settings['max_position_size']}",
+                        callback_data="settings_max_position"
                     )
                 ],
                 [
@@ -291,21 +268,91 @@ Click any setting below to modify it:"""
                 [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
-            settings_text = f"""⚙️ <b>Settings Menu</b>
+            breadcrumb = self.navigation_handler.create_breadcrumb_text("settings")
+            settings_text = f"""{breadcrumb}
 
-<b>Current Settings:</b>
-• Max Position Size: <code>${settings['max_position_size']}</code>
-• Max Daily Loss: <code>${settings['max_daily_loss']}</code>
-• Max Leverage: <code>{settings['max_leverage']}x</code>
-• Risk Level: <code>{(settings['risk_level'] or 'medium').title()}</code>
-• Notifications: <code>{'Enabled' if settings['notifications_enabled'] else 'Disabled'}</code>
+⚙️ <b>Settings</b>
 
-Click any setting below to modify it:"""
+Configure your trading parameters and preferences."""
 
             await message.edit_text(settings_text, parse_mode="HTML", reply_markup=keyboard)
 
         except Exception as e:
             logger.error("Show settings menu error", user_id=user_id, error=str(e))
+
+    async def process_take_profit(self, message: Message, state: FSMContext):
+        """Process take profit percentage input"""
+        user_id = message.from_user.id
+
+        # Check if the message is a command - if so, clear state and ignore
+        if message.text and message.text.startswith('/'):
+            await state.clear()
+            return
+
+        try:
+            value = float(message.text.strip())
+
+            if value <= 0 or value > 100:
+                await message.reply("❌ Take profit must be between 1-100%. Please try again:")
+                return
+
+            # TODO: Backend - implement take_profit in update_user_settings database method
+            await self.db.update_user_settings(user_id, {"take_profit": int(value)})
+
+            # Create keyboard to go back to settings
+            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+
+            await message.reply(
+                f"✅ Take profit updated to {int(value)}%",
+                reply_markup=back_keyboard
+            )
+            await state.clear()
+
+        except ValueError:
+            await message.reply("❌ Invalid number format. Please enter a valid percentage:")
+        except Exception as e:
+            logger.error("Process take profit error", user_id=user_id, error=str(e))
+            await message.reply("❌ Error updating setting. Please try again later.")
+            await state.clear()
+
+    async def process_stop_loss(self, message: Message, state: FSMContext):
+        """Process stop loss percentage input"""
+        user_id = message.from_user.id
+
+        # Check if the message is a command - if so, clear state and ignore
+        if message.text and message.text.startswith('/'):
+            await state.clear()
+            return
+
+        try:
+            value = float(message.text.strip())
+
+            if value <= 0 or value > 100:
+                await message.reply("❌ Stop loss must be between 1-100%. Please try again:")
+                return
+
+            # TODO: Backend - implement stop_loss in update_user_settings database method
+            await self.db.update_user_settings(user_id, {"stop_loss": int(value)})
+
+            # Create keyboard to go back to settings
+            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+
+            await message.reply(
+                f"✅ Stop loss updated to {int(value)}%",
+                reply_markup=back_keyboard
+            )
+            await state.clear()
+
+        except ValueError:
+            await message.reply("❌ Invalid number format. Please enter a valid percentage:")
+        except Exception as e:
+            logger.error("Process stop loss error", user_id=user_id, error=str(e))
+            await message.reply("❌ Error updating setting. Please try again later.")
+            await state.clear()
 
     async def process_max_position_size(self, message: Message, state: FSMContext):
         """Process max position size input"""
@@ -331,7 +378,7 @@ Click any setting below to modify it:"""
 
             # Create keyboard to go back to settings
             back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
             await message.reply(
@@ -344,82 +391,6 @@ Click any setting below to modify it:"""
             await message.reply("❌ Invalid number format. Please enter a valid amount:")
         except Exception as e:
             logger.error("Process max position size error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error updating setting. Please try again later.")
-            await state.clear()
-
-    async def process_max_daily_loss(self, message: Message, state: FSMContext):
-        """Process max daily loss input"""
-        user_id = message.from_user.id
-
-        # Check if the message is a command - if so, clear state and ignore
-        if message.text and message.text.startswith('/'):
-            await state.clear()
-            return
-
-        try:
-            value = float(message.text.strip())
-
-            if value <= 0:
-                await message.reply("❌ Daily loss limit must be greater than 0. Please try again:")
-                return
-
-            if value > 10000:  # Reasonable upper limit
-                await message.reply("❌ Daily loss limit too high (max $10,000). Please try again:")
-                return
-
-            await self.db.update_user_settings(user_id, {"max_daily_loss": str(value)})
-
-            # Create keyboard to go back to settings
-            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
-            ])
-
-            await message.reply(
-                f"✅ Max daily loss updated to ${value}",
-                reply_markup=back_keyboard
-            )
-            await state.clear()
-
-        except ValueError:
-            await message.reply("❌ Invalid number format. Please enter a valid amount:")
-        except Exception as e:
-            logger.error("Process max daily loss error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error updating setting. Please try again later.")
-            await state.clear()
-
-    async def process_max_leverage(self, message: Message, state: FSMContext):
-        """Process max leverage input"""
-        user_id = message.from_user.id
-
-        # Check if the message is a command - if so, clear state and ignore
-        if message.text and message.text.startswith('/'):
-            await state.clear()
-            return
-
-        try:
-            value = int(message.text.strip())
-
-            if value < 1 or value > 20:
-                await message.reply("❌ Leverage must be between 1 and 20. Please try again:")
-                return
-
-            await self.db.update_user_settings(user_id, {"max_leverage": value})
-
-            # Create keyboard to go back to settings
-            back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
-            ])
-
-            await message.reply(
-                f"✅ Max leverage updated to {value}x",
-                reply_markup=back_keyboard
-            )
-            await state.clear()
-
-        except ValueError:
-            await message.reply("❌ Invalid number format. Please enter a valid leverage (1-20):")
-        except Exception as e:
-            logger.error("Process max leverage error", user_id=user_id, error=str(e))
             await message.reply("❌ Error updating setting. Please try again later.")
             await state.clear()
 
