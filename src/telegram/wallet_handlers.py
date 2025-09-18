@@ -1,0 +1,398 @@
+"""
+Wallet management handlers for Telegram bot
+"""
+
+from aiogram import Router
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
+import structlog
+
+from .states import WalletStates
+
+logger = structlog.get_logger()
+
+
+class WalletHandlers:
+    """Wallet management command handlers"""
+
+    def __init__(self, database_manager):
+        self.db = database_manager
+        self.router = Router()
+        self._setup_handlers()
+
+    def _setup_handlers(self):
+        """Setup wallet command handlers"""
+        # Wallet command
+        self.router.message.register(self.handle_wallet, Command("wallet"))
+
+        # Wallet callback handlers
+        self.router.callback_query.register(
+            self.handle_wallet_callback, lambda c: c.data.startswith("wallet_")
+        )
+
+        # Wallet flow states
+        self.router.message.register(
+            self.process_new_api_key,
+            StateFilter(WalletStates.waiting_for_new_api_key),
+        )
+        self.router.message.register(
+            self.process_new_secret_key,
+            StateFilter(WalletStates.waiting_for_new_secret_key),
+        )
+        self.router.message.register(
+            self.process_wallet_confirmation,
+            StateFilter(WalletStates.waiting_for_wallet_confirmation),
+        )
+
+    async def handle_wallet(self, message: Message):
+        """Handle /wallet command with wallet management menu"""
+        user_id = message.from_user.id
+
+        try:
+            # Check if user is registered
+            user_data = await self.db.get_user(user_id)
+            if not user_data:
+                await message.reply("❌ Please register first using /register")
+                return
+
+            # Create inline keyboard for wallet menu
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="📋 View Wallet Info",
+                        callback_data="wallet_info"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔐 Update API Keys",
+                        callback_data="wallet_update_keys"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="💰 Check Balance",
+                        callback_data="wallet_balance"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔍 Test Connection",
+                        callback_data="wallet_test"
+                    )
+                ]
+            ])
+
+            # Mask wallet address for security
+            wallet_addr = user_data.get("wallet_address") or "Not set"
+            if wallet_addr != "Not set" and len(wallet_addr) > 10:
+                masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
+            else:
+                masked_address = wallet_addr
+
+            wallet_text = f"""👛 <b>Wallet Management</b>
+
+<b>Current Wallet:</b>
+• Address: <code>{masked_address}</code>
+• Registration: <code>{user_data.get('created_at', 'Unknown')}</code>
+• Status: <code>{'Active' if user_data.get('is_active') else 'Inactive'}</code>
+• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Set'}</code>
+
+Select an option below:"""
+
+            await message.reply(wallet_text, parse_mode="HTML", reply_markup=keyboard)
+
+        except Exception as e:
+            logger.error("Wallet command error", user_id=user_id, error=str(e))
+            await message.reply("❌ Unable to load wallet information. Please try again later.")
+
+    async def handle_wallet_callback(self, callback: CallbackQuery, state: FSMContext):
+        """Handle wallet inline keyboard callbacks"""
+        user_id = callback.from_user.id
+        action = callback.data.replace("wallet_", "")
+
+        try:
+            if action == "info":
+                # Show detailed wallet information
+                user_data = await self.db.get_user(user_id)
+
+                wallet_addr = user_data.get("wallet_address") or "Not set"
+                if wallet_addr != "Not set" and len(wallet_addr) > 10:
+                    masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
+                else:
+                    masked_address = wallet_addr
+
+                info_text = f"""📋 <b>Wallet Information</b>
+
+<b>Account Details:</b>
+• Telegram ID: <code>{user_data.get('telegram_id')}</code>
+• Username: <code>{user_data.get('username', 'Not set')}</code>
+• Wallet Address: <code>{masked_address}</code>
+• Registered: <code>{user_data.get('created_at')}</code>
+• Last Login: <code>{user_data.get('last_login', 'Never')}</code>
+• Status: <code>{'✅ Active' if user_data.get('is_active') else '❌ Inactive'}</code>
+
+<b>API Configuration:</b>
+• API Key: <code>{'✅ Configured' if user_data.get('encrypted_api_key') else '❌ Not Set'}</code>
+• Secret Key: <code>{'✅ Configured' if user_data.get('encrypted_secret_key') else '❌ Not Set'}</code>
+• Encryption: <code>{'✅ Active' if user_data.get('encryption_salt') else '❌ None'}</code>"""
+
+                back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                ])
+
+                await callback.message.edit_text(
+                    info_text,
+                    parse_mode="HTML",
+                    reply_markup=back_keyboard
+                )
+
+            elif action == "update_keys":
+                await state.set_state(WalletStates.waiting_for_new_api_key)
+                await callback.message.edit_text(
+                    "🔐 <b>Update API Keys</b>\n\n"
+                    "⚠️ <b>Warning:</b> This will replace your current API keys.\n\n"
+                    "Please enter your new Hyperliquid API key:\n"
+                    "Example: 0x1234567890abcdef...",
+                    parse_mode="HTML"
+                )
+
+            elif action == "balance":
+                await callback.answer("🔄 Checking balance...")
+
+                try:
+                    # This would require integration with HyperliquidClient
+                    # For now, show a placeholder message
+                    await callback.message.edit_text(
+                        "💰 <b>Account Balance</b>\n\n"
+                        "⚠️ <b>Feature coming soon!</b>\n\n"
+                        "Balance checking requires integration with your wallet.\n"
+                        "Make sure your API keys are properly configured.\n\n"
+                        "<i>This feature will show your real-time account balance and positions.</i>",
+                        parse_mode="HTML",
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                            [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                        ])
+                    )
+                except Exception as e:
+                    logger.error("Balance check error", user_id=user_id, error=str(e))
+                    await callback.answer("❌ Unable to check balance")
+
+            elif action == "test":
+                await callback.answer("🔄 Testing connection...")
+
+                # Test API connection
+                try:
+                    api_key = await self.db.get_user_api_key(user_id)
+                    secret_key = await self.db.get_user_secret_key(user_id)
+
+                    if not api_key or not secret_key:
+                        await callback.message.edit_text(
+                            "🔍 <b>Connection Test</b>\n\n"
+                            "❌ <b>API keys not configured</b>\n\n"
+                            "Please set up your API keys first using the 'Update API Keys' option.",
+                            parse_mode="HTML",
+                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                            ])
+                        )
+                    else:
+                        # For now, just show that keys are configured
+                        # Real implementation would test actual API connection
+                        await callback.message.edit_text(
+                            "🔍 <b>Connection Test</b>\n\n"
+                            "✅ <b>API keys are configured</b>\n\n"
+                            "Your encrypted API keys are stored securely.\n"
+                            "Real-time connection testing will be available soon.\n\n"
+                            "<i>This feature will test your actual Hyperliquid API connection.</i>",
+                            parse_mode="HTML",
+                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                                [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                            ])
+                        )
+                except Exception as e:
+                    logger.error("Connection test error", user_id=user_id, error=str(e))
+                    await callback.answer("❌ Connection test failed")
+
+            elif action == "back":
+                await self._show_wallet_menu(callback.message, user_id)
+
+            await callback.answer()
+
+        except Exception as e:
+            logger.error("Wallet callback error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error processing request")
+
+    async def _show_wallet_menu(self, message: Message, user_id: int):
+        """Helper method to show the wallet menu"""
+        try:
+            user_data = await self.db.get_user(user_id)
+
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="📋 View Wallet Info",
+                        callback_data="wallet_info"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔐 Update API Keys",
+                        callback_data="wallet_update_keys"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="💰 Check Balance",
+                        callback_data="wallet_balance"
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔍 Test Connection",
+                        callback_data="wallet_test"
+                    )
+                ]
+            ])
+
+            # Mask wallet address for security
+            wallet_addr = user_data.get("wallet_address") or "Not set"
+            if wallet_addr != "Not set" and len(wallet_addr) > 10:
+                masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
+            else:
+                masked_address = wallet_addr
+
+            wallet_text = f"""👛 <b>Wallet Management</b>
+
+<b>Current Wallet:</b>
+• Address: <code>{masked_address}</code>
+• Registration: <code>{user_data.get('created_at', 'Unknown')}</code>
+• Status: <code>{'Active' if user_data.get('is_active') else 'Inactive'}</code>
+• API Keys: <code>{'Configured' if user_data.get('encrypted_api_key') else 'Not Set'}</code>
+
+Select an option below:"""
+
+            await message.edit_text(wallet_text, parse_mode="HTML", reply_markup=keyboard)
+
+        except Exception as e:
+            logger.error("Show wallet menu error", user_id=user_id, error=str(e))
+
+    async def process_new_api_key(self, message: Message, state: FSMContext):
+        """Process new API key input"""
+        user_id = message.from_user.id
+
+        try:
+            api_key = message.text.strip()
+
+            # Basic validation for API key format
+            if not api_key.startswith('0x') or len(api_key) < 42:
+                await message.reply("❌ Invalid API key format. Must start with '0x' and be at least 42 characters. Please try again:")
+                return
+
+            # Store API key in state for later use
+            await state.update_data(new_api_key=api_key)
+            await state.set_state(WalletStates.waiting_for_new_secret_key)
+
+            await message.reply(
+                "🔐 <b>New Secret Key</b>\n\n"
+                "Now please enter your Hyperliquid secret key:\n"
+                "Example: 0xabcdef1234567890...",
+                parse_mode="HTML"
+            )
+
+        except Exception as e:
+            logger.error("Process new API key error", user_id=user_id, error=str(e))
+            await message.reply("❌ Error processing API key. Please try again later.")
+            await state.clear()
+
+    async def process_new_secret_key(self, message: Message, state: FSMContext):
+        """Process new secret key input"""
+        user_id = message.from_user.id
+
+        try:
+            secret_key = message.text.strip()
+
+            # Basic validation for secret key format
+            if not secret_key.startswith('0x') or len(secret_key) < 42:
+                await message.reply("❌ Invalid secret key format. Must start with '0x' and be at least 42 characters. Please try again:")
+                return
+
+            # Store secret key in state
+            await state.update_data(new_secret_key=secret_key)
+            await state.set_state(WalletStates.waiting_for_wallet_confirmation)
+
+            # Show confirmation message
+            confirmation_text = """🔐 <b>Confirm API Key Update</b>
+
+⚠️ <b>Warning:</b> You are about to update your API keys.
+
+<b>New Keys:</b>
+• API Key: <code>0x***...{}</code>
+• Secret Key: <code>0x***...{}</code>
+
+<b>⚠️ This action will:</b>
+• Replace your current API keys
+• Re-encrypt all stored credentials
+• Require you to re-configure trading settings
+
+Type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:""".format(
+                secret_key[-4:] if len(secret_key) > 4 else secret_key,
+                secret_key[-4:] if len(secret_key) > 4 else secret_key
+            )
+
+            await message.reply(confirmation_text, parse_mode="HTML")
+
+        except Exception as e:
+            logger.error("Process new secret key error", user_id=user_id, error=str(e))
+            await message.reply("❌ Error processing secret key. Please try again later.")
+            await state.clear()
+
+    async def process_wallet_confirmation(self, message: Message, state: FSMContext):
+        """Process wallet update confirmation"""
+        user_id = message.from_user.id
+
+        try:
+            confirmation = message.text.strip().upper()
+
+            if confirmation == "CONFIRM":
+                # Get stored keys from state
+                state_data = await state.get_data()
+                new_api_key = state_data.get("new_api_key")
+                new_secret_key = state_data.get("new_secret_key")
+
+                if not new_api_key or not new_secret_key:
+                    await message.reply("❌ Error: Missing key data. Please start over with /wallet")
+                    await state.clear()
+                    return
+
+                # Update API keys in database
+                success = await self.db.update_user_api_keys(user_id, new_api_key, new_secret_key)
+
+                if success:
+                    await message.reply(
+                        "✅ <b>API Keys Updated Successfully!</b>\n\n"
+                        "Your new API keys have been encrypted and stored securely.\n"
+                        "You can now use /wallet to test the connection.",
+                        parse_mode="HTML"
+                    )
+                else:
+                    await message.reply("❌ Failed to update API keys. Please try again later.")
+
+            elif confirmation == "CANCEL":
+                await message.reply("❌ API key update cancelled. Your current keys remain unchanged.")
+
+            else:
+                await message.reply("❌ Please type <b>CONFIRM</b> to proceed or <b>CANCEL</b> to abort:", parse_mode="HTML")
+                return  # Don't clear state, wait for proper response
+
+            await state.clear()
+
+        except Exception as e:
+            logger.error("Process wallet confirmation error", user_id=user_id, error=str(e))
+            await message.reply("❌ Error processing confirmation. Please try again later.")
+            await state.clear()
+
+    def get_router(self) -> Router:
+        """Get the configured router"""
+        return self.router

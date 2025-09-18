@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.types import Message, CallbackQuery, User
 from aiogram.fsm.context import FSMContext
 
-from src.telegram.handlers import CommandHandlers, WalletStates
+from src.telegram.wallet_handlers import WalletHandlers
+from src.telegram.states import WalletStates
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def mock_db():
 @pytest.fixture
 def handlers(mock_db):
     """Create handlers instance with mock database"""
-    return CommandHandlers(mock_db)
+    return WalletHandlers(mock_db)
 
 
 @pytest.fixture

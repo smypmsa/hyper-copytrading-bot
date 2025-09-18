@@ -1,0 +1,36 @@
+"""
+Main handlers module that combines all Telegram bot handlers
+"""
+
+from aiogram import Router
+from .basic_handlers import BasicHandlers
+from .settings_handlers import SettingsHandlers
+from .wallet_handlers import WalletHandlers
+from .copytrade_handlers import CopytradeHandlers
+from .copy_control_handlers import CopyControlHandlers
+
+
+class MainHandlers:
+    """Main handlers class that combines all handler modules"""
+
+    def __init__(self, database_manager):
+        self.db = database_manager
+        self.router = Router()
+
+        # Initialize all handler modules
+        self.basic_handlers = BasicHandlers(database_manager)
+        self.settings_handlers = SettingsHandlers(database_manager)
+        self.wallet_handlers = WalletHandlers(database_manager)
+        self.copytrade_handlers = CopytradeHandlers(database_manager)
+        self.copy_control_handlers = CopyControlHandlers(database_manager)
+
+        # Include all routers
+        self.router.include_router(self.basic_handlers.get_router())
+        self.router.include_router(self.settings_handlers.get_router())
+        self.router.include_router(self.wallet_handlers.get_router())
+        self.router.include_router(self.copytrade_handlers.get_router())
+        self.router.include_router(self.copy_control_handlers.get_router())
+
+    def get_router(self) -> Router:
+        """Get the combined router with all handlers"""
+        return self.router

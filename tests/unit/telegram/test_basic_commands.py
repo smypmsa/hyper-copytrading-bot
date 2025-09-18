@@ -7,7 +7,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 from aiogram.types import Message, User, Chat
 
-from src.telegram.handlers import CommandHandlers
+from src.telegram.basic_handlers import BasicHandlers
 
 
 @pytest.fixture
@@ -43,8 +43,8 @@ def mock_message():
 
 @pytest.fixture
 def command_handlers(mock_database):
-    """Create CommandHandlers instance with mocked database"""
-    return CommandHandlers(mock_database)
+    """Create BasicHandlers instance with mocked database"""
+    return BasicHandlers(mock_database)
 
 
 class TestStartCommand:

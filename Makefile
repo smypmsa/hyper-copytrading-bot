@@ -109,6 +109,12 @@ test-api-only: ## Run only API-calling tests with rate limiting
 test-telegram-commands: ## Run Telegram command handler unit tests
 	uv run pytest tests/unit/telegram/ -v
 
+test-telegram-handlers: ## Run new refactored Telegram handler tests
+	uv run pytest tests/unit/telegram/test_settings_handler.py tests/unit/telegram/test_wallet_handler.py tests/unit/telegram/test_copytrade_handler.py tests/unit/telegram/test_copy_start_stop_handlers.py -v
+
+test-telegram-handlers-stable: ## Run stable refactored Telegram handler tests (excludes copy control)
+	uv run pytest tests/unit/telegram/test_settings_handler.py tests/unit/telegram/test_wallet_handler.py tests/unit/telegram/test_copytrade_handler.py -v
+
 test-telegram-integration: ## Run Telegram integration tests with real database
 	uv run pytest tests/integration/telegram/ -v -m "integration"
 

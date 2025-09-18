@@ -6,7 +6,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 from aiogram.types import Message, User
 
-from src.telegram.handlers import CommandHandlers
+from src.telegram.copy_control_handlers import CopyControlHandlers
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def mock_db():
 @pytest.fixture
 def handlers(mock_db):
     """Create handlers instance with mock database"""
-    return CommandHandlers(mock_db)
+    return CopyControlHandlers(mock_db)
 
 
 @pytest.fixture

@@ -7,7 +7,7 @@ from typing import Dict, Any
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 import structlog
-from .handlers import CommandHandlers
+from .main_handlers import MainHandlers
 
 logger = structlog.get_logger()
 
@@ -32,7 +32,7 @@ class TelegramBot:
         try:
             self.bot = Bot(token=token)
             self.dp = Dispatcher(storage=MemoryStorage())
-            self.handlers = CommandHandlers(database_manager)
+            self.handlers = MainHandlers(database_manager)
 
             # Include handlers router
             self.dp.include_router(self.handlers.get_router())
