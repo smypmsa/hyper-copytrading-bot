@@ -322,6 +322,11 @@ Click any setting below to modify it:"""
         """Process max position size input"""
         user_id = message.from_user.id
 
+        # Check if the message is a command - if so, clear state and ignore
+        if message.text and message.text.startswith('/'):
+            await state.clear()
+            return
+
         try:
             value = float(message.text.strip())
 
@@ -357,6 +362,11 @@ Click any setting below to modify it:"""
         """Process max daily loss input"""
         user_id = message.from_user.id
 
+        # Check if the message is a command - if so, clear state and ignore
+        if message.text and message.text.startswith('/'):
+            await state.clear()
+            return
+
         try:
             value = float(message.text.strip())
 
@@ -391,6 +401,11 @@ Click any setting below to modify it:"""
     async def process_max_leverage(self, message: Message, state: FSMContext):
         """Process max leverage input"""
         user_id = message.from_user.id
+
+        # Check if the message is a command - if so, clear state and ignore
+        if message.text and message.text.startswith('/'):
+            await state.clear()
+            return
 
         try:
             value = int(message.text.strip())

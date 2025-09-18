@@ -35,7 +35,8 @@ class BasicHandlers:
             StateFilter(RegistrationStates.waiting_for_wallet_address),
         )
         self.router.message.register(
-            self.process_api_key, StateFilter(RegistrationStates.waiting_for_api_key)
+            self.process_api_key,
+            StateFilter(RegistrationStates.waiting_for_api_key),
         )
         self.router.message.register(
             self.process_secret_key,
