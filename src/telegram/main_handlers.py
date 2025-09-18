@@ -8,6 +8,7 @@ from .settings_handlers import SettingsHandlers
 from .wallet_handlers import WalletHandlers
 from .copytrade_handlers import CopytradeHandlers
 from .copy_control_handlers import CopyControlHandlers
+from .navigation_handler import NavigationHandler
 
 
 class MainHandlers:
@@ -18,13 +19,15 @@ class MainHandlers:
         self.router = Router()
 
         # Initialize all handler modules
+        self.navigation_handler = NavigationHandler(database_manager)  # Navigation must be first
         self.basic_handlers = BasicHandlers(database_manager)
         self.settings_handlers = SettingsHandlers(database_manager)
         self.wallet_handlers = WalletHandlers(database_manager)
         self.copytrade_handlers = CopytradeHandlers(database_manager)
         self.copy_control_handlers = CopyControlHandlers(database_manager)
 
-        # Include all routers
+        # Include all routers (navigation handler first for hub_ callbacks)
+        self.router.include_router(self.navigation_handler.get_router())
         self.router.include_router(self.basic_handlers.get_router())
         self.router.include_router(self.settings_handlers.get_router())
         self.router.include_router(self.wallet_handlers.get_router())

@@ -35,3 +35,16 @@ class WalletStates(StatesGroup):
 
     waiting_for_new_api_key = State()
     waiting_for_new_secret_key = State()
+
+
+class NavigationStates(StatesGroup):
+    """States for navigation flow and context preservation"""
+
+    in_hub_main = State()
+    in_hub_wallet = State()
+    in_hub_settings = State()
+    in_hub_copytrade = State()
+    in_hub_copycontrol = State()
+    in_hub_status = State()
+    in_hub_help = State()
+    in_hub_register = State()

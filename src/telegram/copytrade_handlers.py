@@ -62,7 +62,7 @@ class CopytradeHandlers:
             # Get current subscriptions
             subscriptions = await self.db.get_user_subscriptions(user_id)
 
-            # Create inline keyboard for copytrade menu
+            # Create inline keyboard for copytrade menu with hub navigation
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
@@ -81,7 +81,8 @@ class CopytradeHandlers:
                         text="🔄 Manage Active Leaders",
                         callback_data="copytrade_manage"
                     )
-                ]
+                ],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
             # Build status text
@@ -89,7 +90,9 @@ class CopytradeHandlers:
             total_subs = len(subscriptions)
             active_count = len(active_subs)
 
-            copytrade_text = f"""📈 <b>Copy Trading Management</b>
+            copytrade_text = f"""🏠 Main Menu > 📊 Copy Trading
+
+📈 <b>Copy Trading Management</b>
 
 <b>Current Status:</b>
 • Total Leaders: <code>{total_subs}</code>
@@ -259,7 +262,8 @@ Select an option below to manage your copy trading:"""
                         text="🔄 Manage Active Leaders",
                         callback_data="copytrade_manage"
                     )
-                ]
+                ],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
             active_subs = [sub for sub in subscriptions if sub.get("is_active")]

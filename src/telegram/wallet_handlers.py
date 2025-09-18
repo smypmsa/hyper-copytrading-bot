@@ -55,32 +55,13 @@ class WalletHandlers:
                 await message.reply("❌ Please register first using /register")
                 return
 
-            # Create inline keyboard for wallet menu
+            # Create inline keyboard for wallet menu with hub navigation
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="📋 View Wallet Info",
-                        callback_data="wallet_info"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="🔐 Update API Keys",
-                        callback_data="wallet_update_keys"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="💰 Check Balance",
-                        callback_data="wallet_balance"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="🔍 Test Connection",
-                        callback_data="wallet_test"
-                    )
-                ]
+                [InlineKeyboardButton(text="💰 Check Balance", callback_data="wallet_balance")],
+                [InlineKeyboardButton(text="📋 View Wallet Info", callback_data="wallet_info")],
+                [InlineKeyboardButton(text="🔐 Update API Keys", callback_data="wallet_update_keys")],
+                [InlineKeyboardButton(text="🔍 Test Connection", callback_data="wallet_test")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
             # Mask wallet address for security
@@ -90,7 +71,9 @@ class WalletHandlers:
             else:
                 masked_address = wallet_addr
 
-            wallet_text = f"""👛 <b>Wallet Management</b>
+            wallet_text = f"""🏠 Main Menu > 👛 Wallet
+
+👛 <b>Wallet Management</b>
 
 <b>Current Wallet:</b>
 • Address: <code>{masked_address}</code>
@@ -138,7 +121,8 @@ Select an option below:"""
 • Encryption: <code>{'✅ Active' if user_data.get('encryption_salt') else '❌ None'}</code>"""
 
                 back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
@@ -153,7 +137,8 @@ Select an option below:"""
                 # Create keyboard with cancel option
                 cancel_keyboard = InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="❌ Cancel", callback_data="wallet_cancel_update")],
-                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                    [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
                 ])
 
                 await callback.message.edit_text(
@@ -174,7 +159,8 @@ Select an option below:"""
                     # This would require integration with HyperliquidClient
                     # For now, show a placeholder message
                     back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
                     ])
 
                     await callback.message.edit_text(
@@ -199,7 +185,8 @@ Select an option below:"""
                     secret_key = await self.db.get_user_secret_key(user_id)
 
                     back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")]
+                        [InlineKeyboardButton(text="↩️ Back to Wallet", callback_data="wallet_back")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
                     ])
 
                     if not api_key or not secret_key:
@@ -315,7 +302,8 @@ Select an option below:"""
                         text="🔍 Test Connection",
                         callback_data="wallet_test"
                     )
-                ]
+                ],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
             # Mask wallet address for security

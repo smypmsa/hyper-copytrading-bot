@@ -3,12 +3,13 @@ Basic Telegram bot command handlers (start, help, status, register)
 """
 
 from aiogram import Router
-from aiogram.types import Message
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 import structlog
 
 from .states import RegistrationStates
+from .navigation_handler import NavigationHandler
 
 logger = structlog.get_logger()
 
@@ -19,6 +20,7 @@ class BasicHandlers:
     def __init__(self, database_manager):
         self.db = database_manager
         self.router = Router()
+        self.navigation_handler = NavigationHandler(database_manager)
         self._setup_handlers()
 
     def _setup_handlers(self):
@@ -47,15 +49,305 @@ class BasicHandlers:
             StateFilter(RegistrationStates.waiting_for_confirmation),
         )
 
+        # Status callback handlers for interactive actions
+        self.router.callback_query.register(
+            self.handle_status_callback, lambda c: c.data.startswith("status_")
+        )
+
+        # Registration callback handlers for interactive flow
+        self.router.callback_query.register(
+            self.handle_registration_callback, lambda c: c.data.startswith("reg_")
+        )
+
+
+    async def handle_status_callback(self, callback: CallbackQuery):
+        """Handle status interactive callbacks"""
+        user_id = callback.from_user.id
+        action = callback.data
+
+        try:
+            await callback.answer()  # Acknowledge the callback
+
+            if action == "status_refresh":
+                await self._refresh_status(callback)
+            elif action == "status_details":
+                await self._show_status_details(callback)
+            elif action == "status_performance":
+                await self._show_status_performance(callback)
+
+        except Exception as e:
+            logger.error("Status callback error", user_id=user_id, action=action, error=str(e))
+            await callback.answer("❌ Error processing request")
+
+    async def _refresh_status(self, callback: CallbackQuery):
+        """Refresh status information"""
+        user_id = callback.from_user.id
+
+        try:
+            # Get updated user data
+            user_data = await self.db.get_user(user_id)
+            if not user_data:
+                await callback.message.edit_text(
+                    "❌ <b>Registration Required</b>\n\n"
+                    "Please register your account first.",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+                )
+                return
+
+            # Get updated subscription information
+            try:
+                subscriptions = await self.db.get_user_subscriptions(user_id)
+                active_leaders = sum(1 for sub in subscriptions if sub.get('is_active', False)) if subscriptions else 0
+                total_leaders = len(subscriptions) if subscriptions else 0
+            except:
+                active_leaders = 0
+                total_leaders = 0
+
+            # Create interactive status menu
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔄 Refresh", callback_data="status_refresh")],
+                [InlineKeyboardButton(text="📊 View Details", callback_data="status_details")],
+                [InlineKeyboardButton(text="📈 Performance", callback_data="status_performance")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+
+            breadcrumb = self.navigation_handler.create_breadcrumb_text("status")
+            status_text = f"""{breadcrumb}
+
+📈 <b>Trading Status</b> ⚡ <i>Refreshed</i>
+
+<b>Account:</b> {"✅ Active" if user_data.get("is_active") else "❌ Inactive"}
+<b>Registered:</b> {user_data.get("created_at", "Unknown")}
+<b>Leaders:</b> {active_leaders}/{total_leaders} active
+<b>Copy Trading:</b> {"🟢 Running" if active_leaders > 0 else "🔴 Stopped"}
+
+<b>System Status:</b> ✅ All systems operational"""
+
+            await callback.message.edit_text(status_text, parse_mode="HTML", reply_markup=keyboard)
+
+        except Exception as e:
+            logger.error("Status refresh error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error refreshing status")
+
+    async def _show_status_details(self, callback: CallbackQuery):
+        """Show detailed status information"""
+        user_id = callback.from_user.id
+
+        try:
+            user_data = await self.db.get_user(user_id)
+            if not user_data:
+                await callback.message.edit_text(
+                    "❌ <b>Registration Required</b>\n\n"
+                    "Please register your account first.",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+                )
+                return
+
+            # Get detailed information
+            try:
+                subscriptions = await self.db.get_user_subscriptions(user_id)
+                settings = await self.db.get_user_settings(user_id)
+            except:
+                subscriptions = []
+                settings = {}
+
+            active_leaders = sum(1 for sub in subscriptions if sub.get('is_active', False)) if subscriptions else 0
+            total_leaders = len(subscriptions) if subscriptions else 0
+
+            # Mask wallet address
+            wallet_addr = user_data.get("wallet_address") or "Not set"
+            if wallet_addr != "Not set" and len(wallet_addr) > 10:
+                masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
+            else:
+                masked_address = wallet_addr
+
+            details_text = f"""🏠 Main Menu > 📈 Status > 📊 Details
+
+📊 <b>Detailed Status</b>
+
+<b>Account Information:</b>
+• Telegram ID: <code>{user_data.get('telegram_id')}</code>
+• Username: <code>{user_data.get('username', 'Not set')}</code>
+• Wallet: <code>{masked_address}</code>
+• Registration: <code>{user_data.get('created_at', 'Unknown')}</code>
+• Status: <code>{'✅ Active' if user_data.get('is_active') else '❌ Inactive'}</code>
+
+<b>API Configuration:</b>
+• API Key: <code>{'✅ Set' if user_data.get('encrypted_api_key') else '❌ Not Set'}</code>
+• Secret Key: <code>{'✅ Set' if user_data.get('encrypted_secret_key') else '❌ Not Set'}</code>
+
+<b>Copy Trading:</b>
+• Total Leaders: <code>{total_leaders}</code>
+• Active Leaders: <code>{active_leaders}</code>
+• Status: <code>{'🟢 Running' if active_leaders > 0 else '🔴 Stopped'}</code>
+
+<b>Risk Settings:</b>
+• Max Position: <code>${settings.get('max_position_size', 'Not set')}</code>
+• Max Daily Loss: <code>${settings.get('max_daily_loss', 'Not set')}</code>
+• Max Leverage: <code>{settings.get('max_leverage', 'Not set')}x</code>"""
+
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="↩️ Back to Status", callback_data="status_refresh")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+
+            await callback.message.edit_text(details_text, parse_mode="HTML", reply_markup=keyboard)
+
+        except Exception as e:
+            logger.error("Status details error", user_id=user_id, error=str(e))
+            await callback.answer("❌ Error loading details")
+
+    async def _show_status_performance(self, callback: CallbackQuery):
+        """Show performance information"""
+        await callback.message.edit_text(
+            """🏠 Main Menu > 📈 Status > 📈 Performance
+
+📈 <b>Performance Overview</b>
+
+⚠️ <b>Coming Soon!</b>
+
+Performance metrics and analytics will be available in a future update.
+
+<b>Planned Features:</b>
+• Portfolio performance tracking
+• Copy trading profit/loss analysis
+• Leader performance comparison
+• Risk metrics and analytics
+• Trade execution statistics""",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="↩️ Back to Status", callback_data="status_refresh")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+        )
+
+    async def handle_registration_callback(self, callback: CallbackQuery, state: FSMContext):
+        """Handle registration interactive callbacks"""
+        user_id = callback.from_user.id
+        action = callback.data
+
+        try:
+            await callback.answer()  # Acknowledge the callback
+
+            if action == "reg_start_flow":
+                await self._start_registration_flow(callback, state)
+            elif action == "reg_cancel":
+                await self._cancel_registration(callback, state)
+
+        except Exception as e:
+            logger.error("Registration callback error", user_id=user_id, action=action, error=str(e))
+            await callback.answer("❌ Error processing request")
+
+    async def _start_registration_flow(self, callback: CallbackQuery, state: FSMContext):
+        """Start the registration flow with inline keyboards"""
+        user_id = callback.from_user.id
+
+        try:
+            # Check if user already registered
+            existing_user = await self.db.get_user(user_id)
+            if existing_user:
+                await callback.message.edit_text(
+                    "✅ <b>Already Registered</b>\n\n"
+                    "You're already registered and ready to use the bot!",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="📈 View Status", callback_data="hub_status")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+                )
+                return
+
+            # Start registration flow
+            await state.set_state(RegistrationStates.waiting_for_wallet_address)
+
+            registration_text = """🏠 Main Menu > 🔐 Register > Step 1
+
+🔐 <b>Account Registration</b>
+
+Let's set up your account for copy trading.
+
+<b>Step 1: Wallet Address</b>
+Please enter your Hyperliquid wallet address:
+
+Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
+
+            # Add navigation buttons
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="❌ Cancel Registration", callback_data="reg_cancel")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+
+            await callback.message.edit_text(registration_text, parse_mode="HTML", reply_markup=keyboard)
+
+        except Exception as e:
+            logger.error("Start registration flow error", user_id=user_id, error=str(e))
+            await callback.message.edit_text(
+                "❌ <b>Error</b>\n\n"
+                "Unable to start registration. Please try again.",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🔐 Try Again", callback_data="reg_start_flow")],
+                    [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                ])
+            )
+
+    async def _cancel_registration(self, callback: CallbackQuery, state: FSMContext):
+        """Cancel registration and return to main menu"""
+        await state.clear()
+
+        await callback.message.edit_text(
+            "❌ <b>Registration Cancelled</b>\n\n"
+            "You can start registration again anytime.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔐 Start Registration", callback_data="reg_start_flow")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+        )
+
     async def handle_start(self, message: Message, state: FSMContext):
-        """Handle /start command"""
+        """Handle /start command - now serves as main navigation hub"""
         user_id = message.from_user.id
         username = message.from_user.username or "Anonymous"
 
         # Clear any existing FSM state
         await state.clear()
 
-        welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
+        try:
+            # Check if user is registered
+            user_data = await self.db.get_user(user_id)
+            user_registered = user_data is not None
+
+            # Create appropriate menu
+            keyboard = self.navigation_handler.create_main_menu(user_id, user_registered)
+
+            if user_registered:
+                welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
+
+Welcome back, {username}!
+
+<b>Select an option below:</b>"""
+            else:
+                welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
+
+Welcome {username}!
+
+<b>Get started by registering your account:</b>"""
+
+            await message.reply(welcome_text, parse_mode="HTML", reply_markup=keyboard)
+
+        except Exception as e:
+            logger.error("Start command error", user_id=user_id, error=str(e))
+            # Fallback to simple message if there's an error
+            fallback_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
 
 Welcome {username}!
 
@@ -65,8 +357,7 @@ Welcome {username}!
 • /help - Get detailed help
 
 Ready to begin? Type /register to get started!"""
-
-        await message.reply(welcome_text, parse_mode="HTML")
+            await message.reply(fallback_text, parse_mode="HTML")
 
     async def handle_help(self, message: Message):
         """Handle /help command"""
@@ -271,25 +562,54 @@ Type <b>CONFIRM</b> to complete registration or <b>CANCEL</b> to abort:"""
         await state.clear()
 
     async def handle_status(self, message: Message):
-        """Handle /status command"""
+        """Handle /status command with interactive menu"""
         user_id = message.from_user.id
 
         try:
             # Check if user is registered
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await message.reply("❌ Please register first using /register")
+                await message.reply(
+                    "❌ <b>Registration Required</b>\n\n"
+                    "Please register your account first.",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="🔐 Register", callback_data="hub_register")],
+                        [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+                    ])
+                )
                 return
 
-            status_text = f"""📊 <b>Status</b>
+            # Get comprehensive status information
+            try:
+                subscriptions = await self.db.get_user_subscriptions(user_id)
+                active_leaders = sum(1 for sub in subscriptions if sub.get('is_active', False)) if subscriptions else 0
+                total_leaders = len(subscriptions) if subscriptions else 0
+            except:
+                active_leaders = 0
+                total_leaders = 0
+
+            # Create interactive status menu
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔄 Refresh", callback_data="status_refresh")],
+                [InlineKeyboardButton(text="📊 View Details", callback_data="status_details")],
+                [InlineKeyboardButton(text="📈 Performance", callback_data="status_performance")],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
+            ])
+
+            breadcrumb = self.navigation_handler.create_breadcrumb_text("status")
+            status_text = f"""{breadcrumb}
+
+📈 <b>Trading Status</b>
 
 <b>Account:</b> {"✅ Active" if user_data.get("is_active") else "❌ Inactive"}
 <b>Registered:</b> {user_data.get("created_at", "Unknown")}
-<b>Copy Trading:</b> Development mode
+<b>Leaders:</b> {active_leaders}/{total_leaders} active
+<b>Copy Trading:</b> {"🟢 Running" if active_leaders > 0 else "🔴 Stopped"}
 
-All systems operational!"""
+<b>System Status:</b> ✅ All systems operational"""
 
-            await message.reply(status_text, parse_mode="HTML")
+            await message.reply(status_text, parse_mode="HTML", reply_markup=keyboard)
 
         except Exception as e:
             logger.error("Status command error", user_id=user_id, error=str(e))

@@ -9,6 +9,7 @@ from aiogram.fsm.context import FSMContext
 import structlog
 
 from .states import SettingsStates
+from .navigation_handler import NavigationHandler
 
 logger = structlog.get_logger()
 
@@ -19,6 +20,7 @@ class SettingsHandlers:
     def __init__(self, database_manager):
         self.db = database_manager
         self.router = Router()
+        self.navigation_handler = NavigationHandler(database_manager)
         self._setup_handlers()
 
     def _setup_handlers(self):
@@ -62,7 +64,7 @@ class SettingsHandlers:
             # Get current user settings
             settings = await self.db.get_user_settings(user_id)
 
-            # Create inline keyboard for settings menu
+            # Create inline keyboard for settings menu with hub navigation
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
                 [
                     InlineKeyboardButton(
@@ -99,10 +101,14 @@ class SettingsHandlers:
                         text="📊 View All Settings",
                         callback_data="settings_view_all"
                     )
-                ]
+                ],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
-            settings_text = f"""⚙️ <b>Settings Menu</b>
+            breadcrumb = self.navigation_handler.create_breadcrumb_text("settings")
+            settings_text = f"""{breadcrumb}
+
+⚙️ <b>Settings Menu</b>
 
 <b>Current Settings:</b>
 • Max Position Size: <code>${settings['max_position_size']}</code>
@@ -125,6 +131,7 @@ Click any setting below to modify it:"""
         action = callback.data.replace("settings_", "")
 
         try:
+            await callback.answer()  # Acknowledge callback early
             if action == "max_position":
                 await state.set_state(SettingsStates.waiting_for_max_position_size)
 
@@ -134,7 +141,7 @@ Click any setting below to modify it:"""
                     [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
                 ])
 
-                await callback.message.answer(
+                await callback.message.edit_text(
                     "💰 <b>Max Position Size</b>\n\n"
                     "Enter the maximum position size in USD:\n"
                     "Example: 1000\n\n"
@@ -152,7 +159,7 @@ Click any setting below to modify it:"""
                     [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
                 ])
 
-                await callback.message.answer(
+                await callback.message.edit_text(
                     "📉 <b>Max Daily Loss</b>\n\n"
                     "Enter the maximum daily loss in USD:\n"
                     "Example: 100\n\n"
@@ -170,7 +177,7 @@ Click any setting below to modify it:"""
                     [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
                 ])
 
-                await callback.message.answer(
+                await callback.message.edit_text(
                     "⚡ <b>Max Leverage</b>\n\n"
                     "Enter the maximum leverage (1-20):\n"
                     "Example: 5\n\n"
@@ -234,7 +241,7 @@ Click any setting below to modify it:"""
                     [InlineKeyboardButton(text="↩️ Back to Settings", callback_data="settings_back")]
                 ])
 
-                await callback.message.answer(
+                await callback.message.edit_text(
                     all_settings_text,
                     parse_mode="HTML",
                     reply_markup=back_keyboard
@@ -254,8 +261,6 @@ Click any setting below to modify it:"""
                 await state.clear()
                 await callback.answer("Settings update cancelled")
                 await self._show_settings_menu(callback.message, user_id)
-
-            await callback.answer()
 
         except Exception as e:
             logger.error("Settings callback error", user_id=user_id, error=str(e))
@@ -302,7 +307,8 @@ Click any setting below to modify it:"""
                         text="📊 View All Settings",
                         callback_data="settings_view_all"
                     )
-                ]
+                ],
+                [InlineKeyboardButton(text="🏠 Main Menu", callback_data="hub_main")]
             ])
 
             settings_text = f"""⚙️ <b>Settings Menu</b>
