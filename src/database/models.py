@@ -66,6 +66,57 @@ class Trade:
 
 
 @dataclass
+class Order:
+    id: Optional[int]
+    telegram_id: int
+    symbol: str
+    side: str  # 'B' for buy, 'A' for sell
+    size: str
+    price: str
+    order_type: str = "market"  # market, limit
+    status: str = "pending"  # pending, filled, cancelled, failed
+    leader_address: Optional[str] = None
+    leader_order_id: Optional[int] = None
+    exchange_order_id: Optional[str] = None
+    filled_size: str = "0"
+    avg_fill_price: str = "0"
+    fees: str = "0"
+    created_at: datetime = None
+    updated_at: datetime = None
+
+    def __post_init__(self):
+        if self.created_at is None:
+            self.created_at = datetime.utcnow()
+        if self.updated_at is None:
+            self.updated_at = datetime.utcnow()
+
+
+@dataclass
+class Position:
+    id: Optional[int]
+    telegram_id: int
+    symbol: str
+    size: str  # Current position size (can be negative for short)
+    entry_price: str
+    current_price: str = "0"
+    unrealized_pnl: str = "0"
+    realized_pnl: str = "0"
+    mark_price: str = "0"
+    leader_address: Optional[str] = None
+    leverage: float = 1.0
+    margin_used: str = "0"
+    liquidation_price: str = "0"
+    created_at: datetime = None
+    updated_at: datetime = None
+
+    def __post_init__(self):
+        if self.created_at is None:
+            self.created_at = datetime.utcnow()
+        if self.updated_at is None:
+            self.updated_at = datetime.utcnow()
+
+
+@dataclass
 class DailyStats:
     id: Optional[int]
     telegram_id: int
@@ -150,9 +201,55 @@ class DatabaseSchema:
                 max_leverage INTEGER DEFAULT 5,
                 risk_level VARCHAR(10) DEFAULT 'medium' CHECK (risk_level IN ('low', 'medium', 'high')),
                 notifications_enabled BOOLEAN DEFAULT TRUE,
+                take_profit DECIMAL(5,2) DEFAULT 0.05,
+                stop_loss DECIMAL(5,2) DEFAULT 0.02,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (telegram_id) REFERENCES users(telegram_id)
+            )
+        """,
+        "orders": """
+            CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id BIGINT NOT NULL,
+                symbol VARCHAR(20) NOT NULL,
+                side VARCHAR(1) NOT NULL CHECK (side IN ('B', 'A')),
+                size DECIMAL(20,8) NOT NULL,
+                price DECIMAL(20,8) NOT NULL,
+                order_type VARCHAR(10) DEFAULT 'market' CHECK (order_type IN ('market', 'limit')),
+                status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'filled', 'cancelled', 'failed')),
+                leader_address VARCHAR(66),
+                leader_order_id INTEGER,
+                exchange_order_id VARCHAR(50),
+                filled_size DECIMAL(20,8) DEFAULT 0,
+                avg_fill_price DECIMAL(20,8) DEFAULT 0,
+                fees DECIMAL(20,8) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (telegram_id) REFERENCES users(telegram_id),
+                FOREIGN KEY (leader_address) REFERENCES leaders(address)
+            )
+        """,
+        "positions": """
+            CREATE TABLE IF NOT EXISTS positions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id BIGINT NOT NULL,
+                symbol VARCHAR(20) NOT NULL,
+                size DECIMAL(20,8) NOT NULL,
+                entry_price DECIMAL(20,8) NOT NULL,
+                current_price DECIMAL(20,8) DEFAULT 0,
+                unrealized_pnl DECIMAL(20,8) DEFAULT 0,
+                realized_pnl DECIMAL(20,8) DEFAULT 0,
+                mark_price DECIMAL(20,8) DEFAULT 0,
+                leader_address VARCHAR(66),
+                leverage DECIMAL(5,2) DEFAULT 1.0,
+                margin_used DECIMAL(20,8) DEFAULT 0,
+                liquidation_price DECIMAL(20,8) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (telegram_id) REFERENCES users(telegram_id),
+                FOREIGN KEY (leader_address) REFERENCES leaders(address),
+                UNIQUE(telegram_id, symbol)
             )
         """,
         "daily_stats": """

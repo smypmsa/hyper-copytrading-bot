@@ -692,7 +692,8 @@ class DatabaseManager:
         try:
             cursor = await self.connection.execute(
                 """
-                SELECT max_position_size, max_daily_loss, max_leverage, risk_level, notifications_enabled
+                SELECT max_position_size, max_daily_loss, max_leverage, risk_level,
+                       notifications_enabled, take_profit, stop_loss
                 FROM user_settings
                 WHERE telegram_id = ?
                 """,
@@ -708,6 +709,8 @@ class DatabaseManager:
                     "max_leverage": 5,
                     "risk_level": "medium",
                     "notifications_enabled": True,
+                    "take_profit": 0.05,
+                    "stop_loss": 0.02,
                 }
 
             return {
@@ -716,6 +719,8 @@ class DatabaseManager:
                 "max_leverage": row[2],
                 "risk_level": row[3] or "medium",  # Default to medium if None
                 "notifications_enabled": bool(row[4]),
+                "take_profit": float(row[5]) if row[5] is not None else 0.05,
+                "stop_loss": float(row[6]) if row[6] is not None else 0.02,
             }
 
         except Exception as e:
@@ -1044,6 +1049,336 @@ class DatabaseManager:
                 error=str(e),
             )
             return None, None
+
+    async def create_order(
+        self,
+        telegram_id: int,
+        symbol: str,
+        side: str,
+        size: str,
+        price: str,
+        order_type: str = "market",
+        leader_address: Optional[str] = None,
+        leader_order_id: Optional[int] = None,
+        exchange_order_id: Optional[str] = None,
+    ) -> Optional[int]:
+        """Create new order record"""
+        try:
+            self._validate_trade_side(side)
+
+            cursor = await self.connection.execute(
+                """
+                INSERT INTO orders (telegram_id, symbol, side, size, price, order_type,
+                                  leader_address, leader_order_id, exchange_order_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    telegram_id,
+                    symbol,
+                    side,
+                    size,
+                    price,
+                    order_type,
+                    leader_address,
+                    leader_order_id,
+                    exchange_order_id,
+                    datetime.utcnow(),
+                    datetime.utcnow(),
+                ),
+            )
+            await self.connection.commit()
+
+            order_id = cursor.lastrowid
+            logger.info("Order created", order_id=order_id, symbol=symbol, side=side, size=size)
+            return order_id
+
+        except Exception as e:
+            logger.error("Order creation failed", telegram_id=telegram_id, error=str(e))
+            await self._handle_constraint_error(e, "order creation")
+
+    async def update_order_status(
+        self,
+        order_id: int,
+        status: str,
+        filled_size: str = None,
+        avg_fill_price: str = None,
+        fees: str = None,
+        exchange_order_id: str = None,
+    ) -> bool:
+        """Update order status and execution details"""
+        try:
+            update_fields = ["status = ?", "updated_at = ?"]
+            params = [status, datetime.utcnow()]
+
+            if filled_size is not None:
+                update_fields.append("filled_size = ?")
+                params.append(filled_size)
+
+            if avg_fill_price is not None:
+                update_fields.append("avg_fill_price = ?")
+                params.append(avg_fill_price)
+
+            if fees is not None:
+                update_fields.append("fees = ?")
+                params.append(fees)
+
+            if exchange_order_id is not None:
+                update_fields.append("exchange_order_id = ?")
+                params.append(exchange_order_id)
+
+            params.append(order_id)
+
+            query = f"""
+                UPDATE orders
+                SET {', '.join(update_fields)}
+                WHERE id = ?
+            """
+
+            await self.connection.execute(query, tuple(params))
+            await self.connection.commit()
+            logger.info("Order status updated", order_id=order_id, status=status)
+            return True
+
+        except Exception as e:
+            logger.error("Order status update failed", order_id=order_id, error=str(e))
+            await self._handle_constraint_error(e, "order status update")
+
+    async def get_open_orders(self, telegram_id: int) -> List[Dict[str, Any]]:
+        """Get open orders for a user"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT id, telegram_id, symbol, side, size, price, order_type, status,
+                       leader_address, leader_order_id, exchange_order_id, filled_size,
+                       avg_fill_price, fees, created_at, updated_at
+                FROM orders
+                WHERE telegram_id = ? AND status IN ('pending', 'partially_filled')
+                ORDER BY created_at DESC
+                """,
+                (telegram_id,),
+            )
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "telegram_id": row[1],
+                    "symbol": row[2],
+                    "side": row[3],
+                    "size": row[4],
+                    "price": row[5],
+                    "order_type": row[6],
+                    "status": row[7],
+                    "leader_address": row[8],
+                    "leader_order_id": row[9],
+                    "exchange_order_id": row[10],
+                    "filled_size": row[11],
+                    "avg_fill_price": row[12],
+                    "fees": row[13],
+                    "created_at": row[14],
+                    "updated_at": row[15],
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Get open orders failed", telegram_id=telegram_id, error=str(e))
+            return []
+
+    async def create_or_update_position(
+        self,
+        telegram_id: int,
+        symbol: str,
+        size: str,
+        entry_price: str,
+        leader_address: Optional[str] = None,
+        leverage: float = 1.0,
+    ) -> bool:
+        """Create or update position"""
+        try:
+            # Check if position exists
+            cursor = await self.connection.execute(
+                "SELECT id, size FROM positions WHERE telegram_id = ? AND symbol = ?",
+                (telegram_id, symbol),
+            )
+            existing = await cursor.fetchone()
+
+            if existing:
+                # Update existing position
+                await self.connection.execute(
+                    """
+                    UPDATE positions
+                    SET size = ?, entry_price = ?, leader_address = ?, leverage = ?, updated_at = ?
+                    WHERE telegram_id = ? AND symbol = ?
+                    """,
+                    (size, entry_price, leader_address, leverage, datetime.utcnow(), telegram_id, symbol),
+                )
+            else:
+                # Create new position
+                await self.connection.execute(
+                    """
+                    INSERT INTO positions (telegram_id, symbol, size, entry_price, leader_address,
+                                         leverage, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        telegram_id,
+                        symbol,
+                        size,
+                        entry_price,
+                        leader_address,
+                        leverage,
+                        datetime.utcnow(),
+                        datetime.utcnow(),
+                    ),
+                )
+
+            await self.connection.commit()
+            logger.info("Position updated", telegram_id=telegram_id, symbol=symbol, size=size)
+            return True
+
+        except Exception as e:
+            logger.error("Position update failed", telegram_id=telegram_id, symbol=symbol, error=str(e))
+            await self._handle_constraint_error(e, "position update")
+
+    async def get_open_positions(self, telegram_id: int) -> List[Dict[str, Any]]:
+        """Get open positions for a user"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT id, telegram_id, symbol, size, entry_price, current_price,
+                       unrealized_pnl, realized_pnl, mark_price, leader_address,
+                       leverage, margin_used, liquidation_price, created_at, updated_at
+                FROM positions
+                WHERE telegram_id = ? AND ABS(CAST(size AS REAL)) > 0.000001
+                ORDER BY created_at DESC
+                """,
+                (telegram_id,),
+            )
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "telegram_id": row[1],
+                    "symbol": row[2],
+                    "size": row[3],
+                    "entry_price": row[4],
+                    "current_price": row[5],
+                    "unrealized_pnl": row[6],
+                    "realized_pnl": row[7],
+                    "mark_price": row[8],
+                    "leader_address": row[9],
+                    "leverage": row[10],
+                    "margin_used": row[11],
+                    "liquidation_price": row[12],
+                    "created_at": row[13],
+                    "updated_at": row[14],
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Get open positions failed", telegram_id=telegram_id, error=str(e))
+            return []
+
+    async def update_position_pnl(
+        self,
+        telegram_id: int,
+        symbol: str,
+        current_price: str,
+        unrealized_pnl: str,
+        mark_price: str = None,
+    ) -> bool:
+        """Update position PnL and market data"""
+        try:
+            update_fields = ["current_price = ?", "unrealized_pnl = ?", "updated_at = ?"]
+            params = [current_price, unrealized_pnl, datetime.utcnow()]
+
+            if mark_price is not None:
+                update_fields.append("mark_price = ?")
+                params.append(mark_price)
+
+            params.extend([telegram_id, symbol])
+
+            query = f"""
+                UPDATE positions
+                SET {', '.join(update_fields)}
+                WHERE telegram_id = ? AND symbol = ?
+            """
+
+            await self.connection.execute(query, tuple(params))
+            await self.connection.commit()
+            return True
+
+        except Exception as e:
+            logger.error("Position PnL update failed", telegram_id=telegram_id, symbol=symbol, error=str(e))
+            return False
+
+    async def close_position(self, telegram_id: int, symbol: str, realized_pnl: str = "0") -> bool:
+        """Close position by setting size to 0 and recording realized PnL"""
+        try:
+            await self.connection.execute(
+                """
+                UPDATE positions
+                SET size = '0', realized_pnl = ?, updated_at = ?
+                WHERE telegram_id = ? AND symbol = ?
+                """,
+                (realized_pnl, datetime.utcnow(), telegram_id, symbol),
+            )
+            await self.connection.commit()
+            logger.info("Position closed", telegram_id=telegram_id, symbol=symbol, realized_pnl=realized_pnl)
+            return True
+
+        except Exception as e:
+            logger.error("Position close failed", telegram_id=telegram_id, symbol=symbol, error=str(e))
+            return False
+
+    async def get_trade_history(
+        self, telegram_id: int, limit: int = 50, symbol: str = None
+    ) -> List[Dict[str, Any]]:
+        """Get trade history with optional symbol filter"""
+        try:
+            base_query = """
+                SELECT id, telegram_id, leader_address, symbol, side, size, price,
+                       order_id, status, execution_time_ms, fees, timestamp, pnl
+                FROM trades
+                WHERE telegram_id = ?
+            """
+            params = [telegram_id]
+
+            if symbol:
+                base_query += " AND symbol = ?"
+                params.append(symbol)
+
+            base_query += " ORDER BY timestamp DESC LIMIT ?"
+            params.append(limit)
+
+            cursor = await self.connection.execute(base_query, tuple(params))
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "telegram_id": row[1],
+                    "leader_address": row[2],
+                    "symbol": row[3],
+                    "side": row[4],
+                    "size": row[5],
+                    "price": row[6],
+                    "order_id": row[7],
+                    "status": row[8],
+                    "execution_time_ms": row[9],
+                    "fees": row[10],
+                    "timestamp": row[11],
+                    "pnl": row[12],
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Get trade history failed", telegram_id=telegram_id, error=str(e))
+            return []
 
     async def close(self):
         """Close database connection"""

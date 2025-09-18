@@ -158,12 +158,203 @@ class AddEncryptionSaltMigration(Migration):
         pass
 
 
+class AddOrdersTableMigration(Migration):
+    """Add orders table for order tracking"""
+
+    def __init__(self):
+        super().__init__(
+            "003_add_orders_table",
+            "Add orders table for comprehensive order tracking",
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Create orders table"""
+        await connection.execute("""
+            CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id BIGINT NOT NULL,
+                symbol VARCHAR(20) NOT NULL,
+                side VARCHAR(1) NOT NULL CHECK (side IN ('B', 'A')),
+                size DECIMAL(20,8) NOT NULL,
+                price DECIMAL(20,8) NOT NULL,
+                order_type VARCHAR(10) DEFAULT 'market' CHECK (order_type IN ('market', 'limit')),
+                status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'filled', 'cancelled', 'failed')),
+                leader_address VARCHAR(66),
+                leader_order_id INTEGER,
+                exchange_order_id VARCHAR(50),
+                filled_size DECIMAL(20,8) DEFAULT 0,
+                avg_fill_price DECIMAL(20,8) DEFAULT 0,
+                fees DECIMAL(20,8) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (telegram_id) REFERENCES users(telegram_id),
+                FOREIGN KEY (leader_address) REFERENCES leaders(address)
+            )
+        """)
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Drop orders table"""
+        await connection.execute("DROP TABLE IF EXISTS orders")
+
+
+class AddPositionsTableMigration(Migration):
+    """Add positions table for position tracking"""
+
+    def __init__(self):
+        super().__init__(
+            "004_add_positions_table",
+            "Add positions table for real-time position tracking",
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Create positions table"""
+        await connection.execute("""
+            CREATE TABLE IF NOT EXISTS positions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id BIGINT NOT NULL,
+                symbol VARCHAR(20) NOT NULL,
+                size DECIMAL(20,8) NOT NULL,
+                entry_price DECIMAL(20,8) NOT NULL,
+                current_price DECIMAL(20,8) DEFAULT 0,
+                unrealized_pnl DECIMAL(20,8) DEFAULT 0,
+                realized_pnl DECIMAL(20,8) DEFAULT 0,
+                mark_price DECIMAL(20,8) DEFAULT 0,
+                leader_address VARCHAR(66),
+                leverage DECIMAL(5,2) DEFAULT 1.0,
+                margin_used DECIMAL(20,8) DEFAULT 0,
+                liquidation_price DECIMAL(20,8) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (telegram_id) REFERENCES users(telegram_id),
+                FOREIGN KEY (leader_address) REFERENCES leaders(address),
+                UNIQUE(telegram_id, symbol)
+            )
+        """)
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Drop positions table"""
+        await connection.execute("DROP TABLE IF EXISTS positions")
+
+
+class AddTakeProfitStopLossMigration(Migration):
+    """Add take_profit and stop_loss columns to user_settings"""
+
+    def __init__(self):
+        super().__init__(
+            "005_add_take_profit_stop_loss",
+            "Add take_profit and stop_loss settings to user preferences",
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Add take_profit and stop_loss columns"""
+        try:
+            await connection.execute(
+                "ALTER TABLE user_settings ADD COLUMN take_profit DECIMAL(5,2) DEFAULT 0.05"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+        try:
+            await connection.execute(
+                "ALTER TABLE user_settings ADD COLUMN stop_loss DECIMAL(5,2) DEFAULT 0.02"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Remove columns (not supported in SQLite)"""
+        pass
+
+
+class AddPerformanceIndexesMigration(Migration):
+    """Add performance indexes for position lookups, order history, and subscriptions"""
+
+    def __init__(self):
+        super().__init__(
+            "006_add_performance_indexes",
+            "Add performance indexes for position lookups, order history, and trading sessions",
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Create performance indexes"""
+        indexes = [
+            # Position lookup indexes (user_id, symbol)
+            "CREATE INDEX IF NOT EXISTS idx_positions_user_symbol ON positions(telegram_id, symbol)",
+            "CREATE INDEX IF NOT EXISTS idx_positions_user ON positions(telegram_id)",
+            "CREATE INDEX IF NOT EXISTS idx_positions_symbol ON positions(symbol)",
+
+            # Order history indexes (user_id, created_at)
+            "CREATE INDEX IF NOT EXISTS idx_orders_user_created ON orders(telegram_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(telegram_id, status)",
+            "CREATE INDEX IF NOT EXISTS idx_orders_exchange_id ON orders(exchange_order_id)",
+
+            # Trading session indexes (user_id, status) - using subscriptions as sessions
+            "CREATE INDEX IF NOT EXISTS idx_subscriptions_user_active ON subscriptions(telegram_id, is_active)",
+            "CREATE INDEX IF NOT EXISTS idx_subscriptions_leader_active ON subscriptions(leader_address, is_active)",
+            "CREATE INDEX IF NOT EXISTS idx_subscriptions_created ON subscriptions(created_at)",
+
+            # Trade history indexes
+            "CREATE INDEX IF NOT EXISTS idx_trades_user_timestamp ON trades(telegram_id, timestamp)",
+            "CREATE INDEX IF NOT EXISTS idx_trades_user_symbol ON trades(telegram_id, symbol)",
+            "CREATE INDEX IF NOT EXISTS idx_trades_leader ON trades(leader_address)",
+
+            # User lookup indexes
+            "CREATE INDEX IF NOT EXISTS idx_users_active ON users(is_active)",
+            "CREATE INDEX IF NOT EXISTS idx_users_wallet ON users(wallet_address)",
+
+            # Leader lookup indexes
+            "CREATE INDEX IF NOT EXISTS idx_leaders_verified ON leaders(is_verified)",
+
+            # Daily stats indexes
+            "CREATE INDEX IF NOT EXISTS idx_daily_stats_user_date ON daily_stats(telegram_id, date)",
+        ]
+
+        for index_sql in indexes:
+            try:
+                await connection.execute(index_sql)
+            except Exception as e:
+                logger.warning(f"Index creation failed (might already exist): {str(e)}")
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Drop performance indexes"""
+        indexes_to_drop = [
+            "idx_positions_user_symbol",
+            "idx_positions_user",
+            "idx_positions_symbol",
+            "idx_orders_user_created",
+            "idx_orders_user_status",
+            "idx_orders_exchange_id",
+            "idx_subscriptions_user_active",
+            "idx_subscriptions_leader_active",
+            "idx_subscriptions_created",
+            "idx_trades_user_timestamp",
+            "idx_trades_user_symbol",
+            "idx_trades_leader",
+            "idx_users_active",
+            "idx_users_wallet",
+            "idx_leaders_verified",
+            "idx_daily_stats_user_date",
+        ]
+
+        for index_name in indexes_to_drop:
+            try:
+                await connection.execute(f"DROP INDEX IF EXISTS {index_name}")
+            except Exception:
+                pass
+
+
 # Migration registry
 def get_all_migrations() -> List[Migration]:
     """Get all available migrations"""
     return [
         InitialSchemaMigration(),
         AddEncryptionSaltMigration(),
+        AddOrdersTableMigration(),
+        AddPositionsTableMigration(),
+        AddTakeProfitStopLossMigration(),
+        AddPerformanceIndexesMigration(),
     ]
 
 
