@@ -16,6 +16,7 @@ import re
 
 from ..ui.states import LeaderSetupStates
 from ..ui.keyboards import ButtonStyle, NavigationButtons, KeyboardFactory
+from ..core.error_handler import error_handler, ErrorSeverity, ErrorCategory
 
 logger = structlog.get_logger()
 
@@ -50,8 +51,6 @@ class CopytradeHandlers:
 
     async def handle_copytrade(self, message: Message, state: FSMContext):
         """Handle /copytrade command - redirect to unified hub interface"""
-        user_id = message.from_user.id
-
         # Clear any existing FSM state first
         await state.clear()
 
@@ -73,9 +72,13 @@ class CopytradeHandlers:
             )
 
         except Exception as e:
-            logger.error("Copytrade command error", user_id=user_id, error=str(e))
-            await message.reply(
-                "❌ Unable to load copy trading information. Please try again later."
+            await error_handler.handle_error(
+                e,
+                message,
+                "loading copy trading information",
+                severity=ErrorSeverity.MEDIUM,
+                category=ErrorCategory.SYSTEM,
+                show_retry=True
             )
 
     async def handle_copytrade_callback(
@@ -281,8 +284,14 @@ class CopytradeHandlers:
             await callback.answer()
 
         except Exception as e:
-            logger.error("Copytrade callback error", user_id=user_id, error=str(e))
-            await callback.answer("❌ Error processing request")
+            await error_handler.handle_error(
+                e,
+                callback,
+                "processing copy trading request",
+                severity=ErrorSeverity.MEDIUM,
+                category=ErrorCategory.SYSTEM,
+                action=action
+            )
 
     async def _show_copytrade_menu(self, message: Message, user_id: int):
         """Helper method to show the copytrade menu"""
@@ -470,8 +479,14 @@ Select an action:"""
             )
 
         except Exception as e:
-            logger.error("Process leader address error", user_id=user_id, error=str(e))
-            await message.reply("❌ Error processing address. Please try again later.")
+            await error_handler.handle_error(
+                e,
+                message,
+                "processing leader address",
+                severity=ErrorSeverity.LOW,
+                category=ErrorCategory.USER_INPUT,
+                show_retry=True
+            )
             await state.clear()
 
     async def process_copy_ratio(self, message: Message, state: FSMContext):
@@ -654,8 +669,12 @@ Select an action:"""
                 await callback.answer("❌ Failed to update leader status")
 
         except Exception as e:
-            logger.error("Leader toggle error", user_id=user_id, error=str(e))
-            await callback.answer("❌ Error updating leader status")
+            await error_handler.handle_database_error(
+                e,
+                callback,
+                "updating leader status",
+                leader_id=leader_prefix
+            )
 
     async def _handle_ratio_edit(
         self,
