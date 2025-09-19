@@ -1,4 +1,4 @@
-.PHONY: help install install-dev install-test install-lint install-security install-prod test test-unit test-integration test-all test-coverage test-quick test-api-only test-e2e test-aggressive test-benchmark test-help validate lint format clean build run deploy
+.PHONY: help install install-dev install-test install-lint install-security install-prod test test-unit test-integration test-all test-coverage test-quick test-api-only test-e2e test-aggressive test-benchmark test-help validate lint format clean build run deploy validate-deployment deploy-production
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -105,6 +105,18 @@ stop: ## Stop all services
 restart: ## Restart all services
 	docker-compose restart
 
+# Monitoring and health checks
+health-check: ## Check application health
+	curl -f http://localhost:8080/health || echo "Health check failed"
+
+metrics: ## View Prometheus metrics
+	curl -s http://localhost:8080/metrics
+
+monitoring-dashboard: ## Open monitoring dashboards
+	@echo "🖥️  Opening monitoring dashboards..."
+	@echo "Prometheus: http://localhost:9090"
+	@echo "Grafana: http://localhost:3000 (admin/admin)"
+
 # Database operations
 db-migrate: ## Run database migrations
 	uv run python -m src.database.migrations
@@ -114,7 +126,16 @@ db-reset: ## Reset database (development only)
 	uv run python -m src.database.migrations
 
 test-benchmark: ## Run performance benchmarks
-	uv run pytest tests/ -m benchmark --benchmark-only
+	uv run pytest tests/performance/ -v -m benchmark
+
+test-workflows: ## Run trading workflow integration tests
+	uv run pytest tests/integration/test_trading_workflows.py -v
+
+test-user-journeys: ## Run end-to-end user journey tests
+	uv run pytest tests/integration/test_end_to_end_user_journeys.py -v
+
+test-monitoring: ## Run monitoring and metrics tests
+	uv run pytest tests/unit/ -v -k "monitoring or metrics or dashboard"
 
 test-e2e: ## Run end-to-end tests
 	uv run pytest tests/e2e/ -v -m "e2e and not rate_limit_aggressive" --maxfail=2 -x
@@ -179,6 +200,9 @@ test-help: ## Show testing strategy and commands
 	@echo "  make test-coverage - All tests with coverage report"
 	@echo "  make test-aggressive - Aggressive rate limit tests (USE SPARINGLY)"
 	@echo "  make test-benchmark - Performance benchmarks"
+	@echo "  make test-workflows - Trading workflow integration tests"
+	@echo "  make test-user-journeys - End-to-end user journey tests"
+	@echo "  make test-monitoring - Monitoring and metrics tests"
 	@echo ""
 	@echo "🏷️  Test Markers:"
 	@echo "  unit             - Unit tests (no external dependencies)"
@@ -188,3 +212,10 @@ test-help: ## Show testing strategy and commands
 	@echo "  rate_limit_aggressive - Tests that stress rate limits"
 	@echo "  slow             - Tests that take longer to run"
 	@echo "  benchmark        - Performance benchmark tests"
+	@echo ""
+	@echo "🚀 Production Commands:"
+	@echo "  make validate-deployment - Validate production readiness"
+	@echo "  make deploy-production - Deploy to production with validation"
+	@echo "  make deploy-dry-run   - Preview deployment steps"
+	@echo "  make health-check     - Check application health"
+	@echo "  make monitoring-dashboard - Open monitoring dashboards"
