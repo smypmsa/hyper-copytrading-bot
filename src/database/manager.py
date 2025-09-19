@@ -1187,6 +1187,203 @@ class DatabaseManager:
             logger.error("Get open orders failed", telegram_id=telegram_id, error=str(e))
             return []
 
+    async def get_order_by_id(self, order_id: int) -> Optional[Dict[str, Any]]:
+        """Get order details by ID"""
+        try:
+            cursor = await self.connection.execute(
+                """
+                SELECT id, telegram_id, symbol, side, size, price, order_type, status,
+                       leader_address, leader_order_id, exchange_order_id, filled_size,
+                       avg_fill_price, fees, created_at, updated_at
+                FROM orders
+                WHERE id = ?
+                """,
+                (order_id,),
+            )
+
+            row = await cursor.fetchone()
+            if not row:
+                return None
+
+            return {
+                "id": row[0],
+                "telegram_id": row[1],
+                "symbol": row[2],
+                "side": row[3],
+                "size": row[4],
+                "price": row[5],
+                "order_type": row[6],
+                "status": row[7],
+                "leader_address": row[8],
+                "leader_order_id": row[9],
+                "exchange_order_id": row[10],
+                "filled_size": row[11],
+                "avg_fill_price": row[12],
+                "fees": row[13],
+                "created_at": row[14],
+                "updated_at": row[15],
+            }
+
+        except Exception as e:
+            logger.error("Get order by ID failed", order_id=order_id, error=str(e))
+            return None
+
+    async def get_all_orders(
+        self,
+        telegram_id: int,
+        symbol: str = None,
+        status: str = None,
+        limit: int = 100,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """Get all orders for a user with filtering"""
+        try:
+            # Build query with optional filters
+            base_query = """
+                SELECT id, telegram_id, symbol, side, size, price, order_type, status,
+                       leader_address, leader_order_id, exchange_order_id, filled_size,
+                       avg_fill_price, fees, created_at, updated_at
+                FROM orders
+                WHERE telegram_id = ?
+            """
+            params = [telegram_id]
+
+            if symbol:
+                base_query += " AND symbol = ?"
+                params.append(symbol)
+
+            if status:
+                base_query += " AND status = ?"
+                params.append(status)
+
+            base_query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+            params.extend([limit, offset])
+
+            cursor = await self.connection.execute(base_query, tuple(params))
+
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "telegram_id": row[1],
+                    "symbol": row[2],
+                    "side": row[3],
+                    "size": row[4],
+                    "price": row[5],
+                    "order_type": row[6],
+                    "status": row[7],
+                    "leader_address": row[8],
+                    "leader_order_id": row[9],
+                    "exchange_order_id": row[10],
+                    "filled_size": row[11],
+                    "avg_fill_price": row[12],
+                    "fees": row[13],
+                    "created_at": row[14],
+                    "updated_at": row[15],
+                }
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error("Get all orders failed", telegram_id=telegram_id, error=str(e))
+            return []
+
+    async def count_orders(
+        self,
+        telegram_id: int,
+        symbol: str = None,
+        status: str = None
+    ) -> int:
+        """Count orders for a user with filtering"""
+        try:
+            base_query = "SELECT COUNT(*) FROM orders WHERE telegram_id = ?"
+            params = [telegram_id]
+
+            if symbol:
+                base_query += " AND symbol = ?"
+                params.append(symbol)
+
+            if status:
+                base_query += " AND status = ?"
+                params.append(status)
+
+            cursor = await self.connection.execute(base_query, tuple(params))
+            row = await cursor.fetchone()
+            return row[0] if row else 0
+
+        except Exception as e:
+            logger.error("Count orders failed", telegram_id=telegram_id, error=str(e))
+            return 0
+
+    async def get_order_execution_stats(self, telegram_id: int, days: int = 30) -> Dict[str, Any]:
+        """Get order execution statistics for a user"""
+        try:
+            cutoff_date = datetime.utcnow() - timedelta(days=days)
+
+            cursor = await self.connection.execute(
+                """
+                SELECT status, COUNT(*) as count,
+                       AVG(CASE WHEN status = 'filled' THEN
+                           julianday(updated_at) - julianday(created_at)
+                           ELSE NULL END) * 24 * 60 * 60 * 1000 as avg_execution_time_ms
+                FROM orders
+                WHERE telegram_id = ? AND created_at >= ?
+                GROUP BY status
+                """,
+                (telegram_id, cutoff_date.isoformat()),
+            )
+
+            rows = await cursor.fetchall()
+
+            stats = {
+                'total_orders': 0,
+                'filled_orders': 0,
+                'cancelled_orders': 0,
+                'failed_orders': 0,
+                'pending_orders': 0,
+                'avg_execution_time_ms': 0
+            }
+
+            for row in rows:
+                status = row[0]
+                count = row[1]
+                exec_time = row[2] or 0
+
+                stats['total_orders'] += count
+
+                if status == 'filled':
+                    stats['filled_orders'] = count
+                    stats['avg_execution_time_ms'] = exec_time
+                elif status == 'cancelled':
+                    stats['cancelled_orders'] = count
+                elif status == 'failed':
+                    stats['failed_orders'] = count
+                elif status == 'pending':
+                    stats['pending_orders'] = count
+
+            # Calculate rates
+            total = stats['total_orders']
+            if total > 0:
+                stats['fill_rate'] = round(stats['filled_orders'] / total * 100, 2)
+                stats['cancellation_rate'] = round(stats['cancelled_orders'] / total * 100, 2)
+                stats['failure_rate'] = round(stats['failed_orders'] / total * 100, 2)
+            else:
+                stats['fill_rate'] = 0
+                stats['cancellation_rate'] = 0
+                stats['failure_rate'] = 0
+
+            return stats
+
+        except Exception as e:
+            logger.error("Get order execution stats failed", telegram_id=telegram_id, error=str(e))
+            return {
+                'total_orders': 0,
+                'fill_rate': 0,
+                'cancellation_rate': 0,
+                'failure_rate': 0,
+                'avg_execution_time_ms': 0
+            }
+
     async def create_or_update_position(
         self,
         telegram_id: int,
