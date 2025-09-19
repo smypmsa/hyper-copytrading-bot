@@ -1411,6 +1411,99 @@ class DatabaseManager:
             logger.error("Set global trading pause failed", telegram_id=telegram_id, error=str(e))
             return False
 
+    # Analytics integration methods
+    async def get_analytics_summary(self, telegram_id: int, days: int = 30) -> Dict[str, Any]:
+        """Get comprehensive analytics summary for user"""
+        try:
+            from ..analytics import PnLCalculator, TradeAggregator, PerformanceAnalyzer
+
+            # Initialize analytics modules
+            pnl_calc = PnLCalculator(self)
+            trade_agg = TradeAggregator(self)
+            perf_analyzer = PerformanceAnalyzer(self)
+
+            # Get all analytics data
+            portfolio_pnl = await pnl_calc.calculate_portfolio_pnl(telegram_id)
+            trade_summary = await trade_agg.get_trade_summary(telegram_id, days)
+            win_rate_metrics = await perf_analyzer.calculate_win_rate(telegram_id, days)
+            risk_metrics = await perf_analyzer.calculate_risk_adjusted_returns(telegram_id, days)
+            consistency_metrics = await perf_analyzer.calculate_consistency_metrics(telegram_id, days)
+
+            return {
+                'user_id': telegram_id,
+                'analysis_period_days': days,
+                'portfolio_pnl': portfolio_pnl,
+                'trade_summary': trade_summary,
+                'win_rate_metrics': win_rate_metrics,
+                'risk_metrics': risk_metrics,
+                'consistency_metrics': consistency_metrics,
+                'generated_at': datetime.utcnow().isoformat()
+            }
+
+        except Exception as e:
+            logger.error("Analytics summary failed", telegram_id=telegram_id, error=str(e))
+            return {
+                'user_id': telegram_id,
+                'analysis_period_days': days,
+                'error': str(e),
+                'generated_at': datetime.utcnow().isoformat()
+            }
+
+    async def update_trade_pnl(self, trade_id: int, realized_pnl: str) -> bool:
+        """Update realized P&L for a completed trade"""
+        try:
+            await self.connection.execute(
+                "UPDATE trades SET pnl = ? WHERE id = ?",
+                (realized_pnl, trade_id),
+            )
+            await self.connection.commit()
+            logger.info("Trade P&L updated", trade_id=trade_id, pnl=realized_pnl)
+            return True
+
+        except Exception as e:
+            logger.error("Trade P&L update failed", trade_id=trade_id, error=str(e))
+            return False
+
+    async def get_performance_dashboard_data(self, telegram_id: int) -> Dict[str, Any]:
+        """Get performance data optimized for dashboard display"""
+        try:
+            from ..analytics import PnLCalculator, TradeAggregator
+
+            pnl_calc = PnLCalculator(self)
+            trade_agg = TradeAggregator(self)
+
+            # Get current portfolio status
+            portfolio_pnl = await pnl_calc.calculate_portfolio_pnl(telegram_id)
+
+            # Get recent performance (7 days)
+            recent_summary = await trade_agg.get_trade_summary(telegram_id, days=7)
+
+            # Get monthly performance (30 days)
+            monthly_summary = await trade_agg.get_trade_summary(telegram_id, days=30)
+
+            # Get daily performance for charts
+            daily_performance = await trade_agg.get_daily_performance(telegram_id, days=30)
+
+            return {
+                'current_portfolio': portfolio_pnl,
+                'recent_performance': recent_summary,
+                'monthly_performance': monthly_summary,
+                'daily_chart_data': daily_performance,
+                'last_updated': datetime.utcnow().isoformat()
+            }
+
+        except Exception as e:
+            logger.error("Performance dashboard data failed", telegram_id=telegram_id, error=str(e))
+            return {
+                'current_portfolio': {
+                    'total_unrealized': '0',
+                    'total_realized': '0',
+                    'total_pnl': '0',
+                    'position_count': 0
+                },
+                'error': str(e)
+            }
+
     async def close(self):
         """Close database connection"""
         try:
