@@ -9,6 +9,7 @@ from .wallet_handlers import WalletHandlers
 from .copytrade_handlers import CopytradeHandlers
 from .copy_control_handlers import CopyControlHandlers
 from .navigation_handler import NavigationHandler
+from .analytics_handlers import AnalyticsHandlers
 
 
 class MainHandlers:
@@ -25,6 +26,7 @@ class MainHandlers:
         self.wallet_handlers = WalletHandlers(database_manager)
         self.copytrade_handlers = CopytradeHandlers(database_manager)
         self.copy_control_handlers = CopyControlHandlers(database_manager)
+        self.analytics_handlers = AnalyticsHandlers(database_manager)
 
         # Include all routers (navigation handler first for hub_ callbacks)
         self.router.include_router(self.navigation_handler.get_router())
@@ -33,6 +35,7 @@ class MainHandlers:
         self.router.include_router(self.wallet_handlers.get_router())
         self.router.include_router(self.copytrade_handlers.get_router())
         self.router.include_router(self.copy_control_handlers.get_router())
+        self.router.include_router(self.analytics_handlers.get_router())
 
     def get_router(self) -> Router:
         """Get the combined router with all handlers"""

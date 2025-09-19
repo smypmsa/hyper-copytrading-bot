@@ -210,30 +210,15 @@ Complete overview of your account configuration and settings.
             await callback.answer("❌ Error loading details")
 
     async def _show_status_performance(self, callback: CallbackQuery):
-        """Show performance information"""
-        await callback.message.edit_text(
-            """Main Menu › Status › Performance
+        """Show performance information - redirect to analytics dashboard"""
+        from .analytics_handlers import AnalyticsHandlers
 
-📈 <b>Performance Analytics</b>
+        # Initialize analytics handlers if not already done
+        if not hasattr(self, 'analytics_handlers'):
+            self.analytics_handlers = AnalyticsHandlers(self.db, self.client)
 
-Track your copy trading performance and analyze results.
-
-⚠️ <b>Feature In Development</b>
-
-Performance analytics will be available in the next update.
-
-<b>Coming Features:</b>
-• Portfolio performance tracking
-• Copy trading profit/loss analysis
-• Leader performance comparison
-• Risk metrics and analytics
-• Trade execution statistics""",
-            parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="← Back to Status", callback_data="status_refresh")],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
-            ])
-        )
+        # Redirect to comprehensive analytics dashboard
+        await self.analytics_handlers.handle_analytics_menu(callback)
 
     async def handle_registration_callback(self, callback: CallbackQuery, state: FSMContext):
         """Handle registration interactive callbacks"""
