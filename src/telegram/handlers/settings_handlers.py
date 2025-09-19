@@ -3,7 +3,7 @@ Settings management handlers for Telegram bot
 """
 
 from aiogram import Router
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 import structlog
@@ -82,10 +82,15 @@ class SettingsHandlers:
         action = callback.data.replace("settings_", "")
 
         if action == "take_profit":
-            keyboard = ResponseManager.create_context_keyboard(
-                primary_action=("5%", "settings_tp_5"),
-                secondary_action=("10%", "settings_tp_10"),
-            )
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="3%", callback_data="settings_tp_3"),
+                    InlineKeyboardButton(text="5%", callback_data="settings_tp_5"),
+                    InlineKeyboardButton(text="10%", callback_data="settings_tp_10"),
+                ],
+                [InlineKeyboardButton(text="Custom Value", callback_data="settings_tp_custom")],
+                [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
+            ])
             await callback.message.edit_text(
                 "<b>Take Profit Setting</b>\n\n"
                 "Select your take profit percentage or enter a custom value.\n\n"
@@ -95,10 +100,15 @@ class SettingsHandlers:
             )
 
         elif action == "stop_loss":
-            keyboard = ResponseManager.create_context_keyboard(
-                primary_action=("5%", "settings_sl_5"),
-                secondary_action=("10%", "settings_sl_10"),
-            )
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="2%", callback_data="settings_sl_2"),
+                    InlineKeyboardButton(text="5%", callback_data="settings_sl_5"),
+                    InlineKeyboardButton(text="8%", callback_data="settings_sl_8"),
+                ],
+                [InlineKeyboardButton(text="Custom Value", callback_data="settings_sl_custom")],
+                [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
+            ])
             await callback.message.edit_text(
                 "<b>Stop Loss Setting</b>\n\n"
                 "Select your stop loss percentage or enter a custom value.\n\n"
@@ -117,14 +127,27 @@ class SettingsHandlers:
                     "Example: 15 (for 15% profit target)\n\n"
                     "Type your percentage value:",
                     parse_mode="HTML",
-                    reply_markup=ResponseManager.create_back_keyboard("hub_main"),
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
+                    ]),
                 )
             else:
+                # Convert percentage to decimal for database storage
                 await self.db.update_user_settings(
-                    callback.from_user.id, {"take_profit": int(value)}
+                    callback.from_user.id, {"take_profit": float(value) / 100}
                 )
-                await ResponseManager.success_response(
-                    callback, f"Take profit set to {value}%", return_to="settings_view"
+                # Update settings menu with new value
+                updated_settings = await self.db.get_user_settings(callback.from_user.id)
+                keyboard = KeyboardFactory.settings_menu(updated_settings)
+                settings_text = """<b>Trading Settings</b>
+
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
+                await callback.message.edit_text(
+                    settings_text,
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
                 )
 
         elif action.startswith("sl_"):
@@ -137,27 +160,79 @@ class SettingsHandlers:
                     "Example: 8 (for 8% loss limit)\n\n"
                     "Type your percentage value:",
                     parse_mode="HTML",
-                    reply_markup=ResponseManager.create_back_keyboard("hub_main"),
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
+                    ]),
                 )
             else:
+                # Convert percentage to decimal for database storage
                 await self.db.update_user_settings(
-                    callback.from_user.id, {"stop_loss": int(value)}
+                    callback.from_user.id, {"stop_loss": float(value) / 100}
                 )
-                await ResponseManager.success_response(
-                    callback, f"Stop loss set to {value}%", return_to="settings_view"
+                # Update settings menu with new value
+                updated_settings = await self.db.get_user_settings(callback.from_user.id)
+                keyboard = KeyboardFactory.settings_menu(updated_settings)
+                settings_text = """<b>Trading Settings</b>
+
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
+                await callback.message.edit_text(
+                    settings_text,
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
                 )
 
         elif action == "max_position":
-            await state.set_state(SettingsStates.waiting_for_max_position_size)
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[
+                [
+                    InlineKeyboardButton(text="$500", callback_data="settings_mp_500"),
+                    InlineKeyboardButton(text="$1000", callback_data="settings_mp_1000"),
+                    InlineKeyboardButton(text="$2000", callback_data="settings_mp_2000"),
+                ],
+                [InlineKeyboardButton(text="Custom Value", callback_data="settings_mp_custom")],
+                [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
+            ])
             await callback.message.edit_text(
                 "<b>Max Position Size</b>\n\n"
                 "Set the maximum position size for copy trades.\n\n"
-                "Enter the maximum USD amount per position:\n"
-                "Example: 1000 (for $1,000 max per trade)\n\n"
-                "Type your amount:",
+                "Select a preset value or enter a custom amount.",
                 parse_mode="HTML",
-                reply_markup=ResponseManager.create_back_keyboard("hub_main"),
+                reply_markup=keyboard,
             )
+
+        elif action.startswith("mp_"):
+            value = action.replace("mp_", "")
+            if value == "custom":
+                await state.set_state(SettingsStates.waiting_for_max_position_size)
+                await callback.message.edit_text(
+                    "<b>Custom Max Position Size</b>\n\n"
+                    "Enter your custom maximum USD amount per position.\n\n"
+                    "Example: 1000 (for $1,000 max per trade)\n\n"
+                    "Type your amount:",
+                    parse_mode="HTML",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
+                    ]),
+                )
+            else:
+                # Update max position size
+                await self.db.update_user_settings(
+                    callback.from_user.id, {"max_position_size": str(value)}
+                )
+                # Update settings menu with new value
+                updated_settings = await self.db.get_user_settings(callback.from_user.id)
+                keyboard = KeyboardFactory.settings_menu(updated_settings)
+                settings_text = """<b>Trading Settings</b>
+
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
+                await callback.message.edit_text(
+                    settings_text,
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
+                )
 
         elif action == "notifications":
             settings = await self.db.get_user_settings(callback.from_user.id)
@@ -166,10 +241,12 @@ class SettingsHandlers:
                 callback.from_user.id, {"notifications_enabled": new_value}
             )
 
-            status = "enabled" if new_value else "disabled"
-            await ResponseManager.success_response(
-                callback, f"Notifications {status}", return_to="settings_view"
-            )
+            # Get updated settings and only update the keyboard, not the text
+            updated_settings = await self.db.get_user_settings(callback.from_user.id)
+            keyboard = KeyboardFactory.settings_menu(updated_settings)
+
+            # Only update the reply markup, keep the same message text
+            await callback.message.edit_reply_markup(reply_markup=keyboard)
 
         elif action in ["back", "cancel"]:
             await state.clear()
@@ -208,11 +285,22 @@ class SettingsHandlers:
             await self.db.update_user_settings(
                 message.from_user.id, {"take_profit": float(value) / 100}
             )
-            await message.reply(
-                f"✅ Take profit updated to {int(value)}%",
-                reply_markup=ResponseManager.create_back_keyboard("hub_main"),
-            )
             await state.clear()
+
+            # Return to settings menu with updated values
+            updated_settings = await self.db.get_user_settings(message.from_user.id)
+            keyboard = KeyboardFactory.settings_menu(updated_settings)
+            settings_text = """<b>Trading Settings</b>
+
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
+
+            await message.reply(
+                f"✅ Take profit updated to {int(value)}%\n\n" + settings_text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
 
         except ValueError:
             await message.reply(
@@ -242,11 +330,22 @@ class SettingsHandlers:
             await self.db.update_user_settings(
                 message.from_user.id, {"stop_loss": float(value) / 100}
             )
-            await message.reply(
-                f"✅ Stop loss updated to {int(value)}%",
-                reply_markup=ResponseManager.create_back_keyboard("hub_main"),
-            )
             await state.clear()
+
+            # Return to settings menu with updated values
+            updated_settings = await self.db.get_user_settings(message.from_user.id)
+            keyboard = KeyboardFactory.settings_menu(updated_settings)
+            settings_text = """<b>Trading Settings</b>
+
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
+
+            await message.reply(
+                f"✅ Stop loss updated to {int(value)}%\n\n" + settings_text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
 
         except ValueError:
             await message.reply(
@@ -279,13 +378,24 @@ class SettingsHandlers:
                 return
 
             await self.db.update_user_settings(
-                message.from_user.id, {"max_position_size": str(value)}
-            )
-            await message.reply(
-                f"✅ Max position size updated to ${value}",
-                reply_markup=ResponseManager.create_back_keyboard("hub_main"),
+                message.from_user.id, {"max_position_size": str(int(value))}
             )
             await state.clear()
+
+            # Return to settings menu with updated values
+            updated_settings = await self.db.get_user_settings(message.from_user.id)
+            keyboard = KeyboardFactory.settings_menu(updated_settings)
+            settings_text = """<b>Trading Settings</b>
+
+Configure your risk management and trading parameters.
+
+Adjust these settings to match your trading strategy."""
+
+            await message.reply(
+                f"✅ Max position size updated to ${int(value)}\n\n" + settings_text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+            )
 
         except ValueError:
             await message.reply(

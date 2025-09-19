@@ -8,7 +8,7 @@ from aiogram import Router
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.context import FSMContext
 from ..core.state_manager import NavigationHelper
-from ..ui.keyboards import MessageFormatter
+from ..ui.keyboards import MessageFormatter, NavigationButtons, KeyboardFactory
 import structlog
 
 logger = structlog.get_logger()
@@ -29,6 +29,30 @@ class NavigationHandler:
             self.handle_hub_navigation, lambda c: c.data.startswith("hub_")
         )
 
+        # Add copytrade_back handler to return to unified Manage Leaders menu
+        self.router.callback_query.register(
+            self.handle_copytrade_back, lambda c: c.data == "copytrade_back"
+        )
+
+        # Add wallet_back handler to return to unified Wallet menu
+        self.router.callback_query.register(
+            self.handle_wallet_back, lambda c: c.data == "wallet_back"
+        )
+
+        # Add all other menu back handlers for unified navigation
+        self.router.callback_query.register(
+            self.handle_settings_back, lambda c: c.data == "settings_back"
+        )
+        self.router.callback_query.register(
+            self.handle_copycontrol_back, lambda c: c.data == "copycontrol_back"
+        )
+        self.router.callback_query.register(
+            self.handle_monitor_back, lambda c: c.data == "monitor_back"
+        )
+        self.router.callback_query.register(
+            self.handle_analytics_back, lambda c: c.data == "analytics_back"
+        )
+
     def create_main_menu(
         self, user_id: Optional[int] = None, user_registered: bool = False
     ) -> InlineKeyboardMarkup:
@@ -41,17 +65,17 @@ class NavigationHandler:
                 [
                     [
                         InlineKeyboardButton(
-                            text="📊 Manage Leaders", callback_data="hub_copytrade"
+                            text="Manage Leaders", callback_data="hub_copytrade"
                         )
                     ],
                     [
                         InlineKeyboardButton(
-                            text="🎮 Control Room", callback_data="hub_copycontrol"
+                            text="Control Room", callback_data="hub_copycontrol"
                         )
                     ],
                     [
                         InlineKeyboardButton(
-                            text="📈 Monitor", callback_data="hub_monitor"
+                            text="Monitor", callback_data="hub_monitor"
                         )
                     ],
                     [
@@ -99,7 +123,7 @@ class NavigationHandler:
 
         keyboard = [
             [InlineKeyboardButton(text=toggle_text, callback_data=toggle_callback)],
-            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
+            [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
         ]
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
@@ -113,7 +137,7 @@ class NavigationHandler:
                     text="Performance", callback_data="status_performance"
                 )
             ],
-            [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
+            [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
         ]
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
@@ -269,7 +293,7 @@ Register your account to begin copy trading."""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -277,28 +301,39 @@ Register your account to begin copy trading."""
             )
             return
 
-        # Create wallet menu with navigation context
-        wallet_text = """💰 <b>Wallet Management</b>
+        # Create unified detailed wallet menu (same as wallet_handlers.py)
+        wallet_addr = user_data.get("wallet_address") or "Not set"
+        if wallet_addr != "Not set" and len(wallet_addr) > 10:
+            masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
+        else:
+            masked_address = wallet_addr
+
+        wallet_text = f"""<b>Wallet Management</b>
 
 Manage your Hyperliquid wallet and API credentials.
 
+<b>Wallet Information:</b>
+• Address: <code>{masked_address}</code>
+• API Keys: <code>{"✅ Configured" if user_data.get("encrypted_api_key") else "❌ Not Set"}</code>
+• Status: <code>{"✅ Active" if user_data.get("is_active") else "❌ Inactive"}</code>
+
 Securely store and update your trading keys."""
 
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="Check Balance", callback_data="wallet_balance"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="Update API Keys", callback_data="wallet_update_keys"
-                    )
-                ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="Check Balance", callback_data="wallet_balance"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="Update API Keys", callback_data="wallet_update_keys"
+                )
+            ],
+        ]
+        # Add standardized navigation using unified system
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await callback.message.edit_text(
             wallet_text, parse_mode="HTML", reply_markup=keyboard
@@ -324,7 +359,7 @@ Securely store and update your trading keys."""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -338,40 +373,14 @@ Securely store and update your trading keys."""
         # ✅ Backend - take_profit and stop_loss columns added to user_settings table
         # ✅ Backend - get_user_settings updated to return take_profit/stop_loss defaults
 
-        # Create settings menu with navigation context
-        settings_text = """⚙️ <b>Trading Settings</b>
+        # Create settings menu using KeyboardFactory for consistency
+        settings_text = """<b>Trading Settings</b>
 
 Configure your risk management and trading parameters.
 
 Adjust these settings to match your trading strategy."""
 
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=f"Take Profit: {settings.get('take_profit', 10)}%",
-                        callback_data="settings_take_profit",
-                    ),
-                    InlineKeyboardButton(
-                        text=f"Stop Loss: {settings.get('stop_loss', 5)}%",
-                        callback_data="settings_stop_loss",
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"Max Position: ${settings['max_position_size']}",
-                        callback_data="settings_max_position",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"Notifications: {'ON' if settings['notifications_enabled'] else 'OFF'}",
-                        callback_data="settings_notifications",
-                    )
-                ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
+        keyboard = KeyboardFactory.settings_menu(settings)
 
         await callback.message.edit_text(
             settings_text, parse_mode="HTML", reply_markup=keyboard
@@ -397,7 +406,7 @@ Adjust these settings to match your trading strategy."""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -405,37 +414,90 @@ Adjust these settings to match your trading strategy."""
             )
             return
 
-        # Create copytrade menu with navigation context
-        copytrade_text = """📊 <b>Manage Leaders</b>
+        # Get current subscriptions for detailed status - unified view
+        subscriptions = await self.db.get_user_subscriptions(user_id)
+        active_subs = [sub for sub in subscriptions if sub.get("is_active")]
+        total_subs = len(subscriptions)
+        active_count = len(active_subs)
+
+        # Create unified detailed copytrade menu (same as copytrade_handlers.py)
+        copytrade_text = f"""<b>Manage Leaders</b>
 
 Add and manage the professional traders you want to copy.
 
-Configure copy ratios and monitor leader performance."""
+<b>Leader Status:</b>
+• Total Leaders: {total_subs}
+• Active: {active_count}
+• Inactive: {total_subs - active_count}
 
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="Add Leader", callback_data="copytrade_add_leader"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="View Leaders", callback_data="copytrade_view_subs"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="Edit Leaders", callback_data="copytrade_manage"
-                    )
-                ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
+<b>Account Ready:</b>
+• API Keys: {"Configured" if user_data.get("encrypted_api_key") else "Not Configured"}
+• Wallet: {"Connected" if user_data.get("wallet_address") else "Not Connected"}"""
+
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="➕ Add Leader", callback_data="copytrade_add_leader"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="View Leaders", callback_data="copytrade_view_subs"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="Edit Leaders", callback_data="copytrade_manage"
+                )
+            ],
+        ]
+        # Add standardized navigation for Level 2 menu
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await callback.message.edit_text(
             copytrade_text, parse_mode="HTML", reply_markup=keyboard
         )
+
+    async def handle_copytrade_back(self, callback: CallbackQuery, state: FSMContext):
+        """Handle copytrade_back callback - redirect to unified Manage Leaders menu"""
+        await callback.answer()
+        # Clear any state and redirect to unified copytrade menu
+        await state.clear()
+        # Simulate hub_copytrade callback to show unified menu
+        await self._route_to_copytrade(callback, state)
+
+    async def handle_wallet_back(self, callback: CallbackQuery, state: FSMContext):
+        """Handle wallet_back callback - redirect to unified Wallet menu"""
+        await callback.answer()
+        # Clear any state and redirect to unified wallet menu
+        await state.clear()
+        # Simulate hub_wallet callback to show unified menu
+        await self._route_to_wallet(callback, state)
+
+    async def handle_settings_back(self, callback: CallbackQuery, state: FSMContext):
+        """Handle settings_back callback - redirect to unified Settings menu"""
+        await callback.answer()
+        await state.clear()
+        await self._route_to_settings(callback, state)
+
+    async def handle_copycontrol_back(self, callback: CallbackQuery, state: FSMContext):
+        """Handle copycontrol_back callback - redirect to unified Control Room menu"""
+        await callback.answer()
+        await state.clear()
+        await self._show_copy_control(callback, state)
+
+    async def handle_monitor_back(self, callback: CallbackQuery, state: FSMContext):
+        """Handle monitor_back callback - redirect to unified Monitor menu"""
+        await callback.answer()
+        await state.clear()
+        await self._route_to_monitor(callback, state)
+
+    async def handle_analytics_back(self, callback: CallbackQuery, state: FSMContext):
+        """Handle analytics_back callback - redirect to unified Analytics menu"""
+        await callback.answer()
+        await state.clear()
+        await self._route_to_analytics(callback, state)
 
     async def _show_copy_control(self, callback: CallbackQuery, state: FSMContext):
         """Show copy control interface"""
@@ -457,7 +519,7 @@ Configure copy ratios and monitor leader performance."""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -490,7 +552,7 @@ Configure copy ratios and monitor leader performance."""
         else:
             trading_status = "Trading: <b>Active</b>"
 
-        copycontrol_text = f"""🎮 <b>Control Room</b>
+        copycontrol_text = f"""<b>Control Room</b>
 
 Start, stop, and control your copy trading operations.
 
@@ -523,7 +585,7 @@ Pause/Resume affects copying without changing leader settings."""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -538,7 +600,7 @@ Pause/Resume affects copying without changing leader settings."""
         # ✅ Backend - positions table added with comprehensive schema for position tracking
         # ✅ Backend - trades table already exists with complete schema for trade history
 
-        monitor_text = """📈 <b>Trading Monitor</b>
+        monitor_text = """<b>Trading Monitor</b>
 
 Track your orders, positions, and trading performance.
 
@@ -561,7 +623,7 @@ View real-time trading activity and trade history."""
                         text="Trade History", callback_data="monitor_history"
                     )
                 ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
             ]
         )
 
@@ -581,17 +643,16 @@ View real-time trading activity and trade history."""
             "Order monitoring will be available in the next update.",
         )
 
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="🔄 Refresh", callback_data="monitor_open_orders"
-                    )
-                ],
-                [InlineKeyboardButton(text="← Monitor", callback_data="hub_monitor")],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="🔄 Refresh", callback_data="monitor_open_orders"
+                )
+            ],
+        ]
+        # This is Level 3 (Main → Monitor → Open Orders) - only back to Monitor
+        buttons.extend(NavigationButtons.create_hierarchical_navigation("hub_monitor", "Monitor"))
+        keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await callback.message.edit_text(
             orders_text, parse_mode="HTML", reply_markup=keyboard
@@ -609,17 +670,16 @@ View real-time trading activity and trade history."""
             "Position monitoring will be available in the next update.",
         )
 
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="🔄 Refresh", callback_data="monitor_open_positions"
-                    )
-                ],
-                [InlineKeyboardButton(text="← Monitor", callback_data="hub_monitor")],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="🔄 Refresh", callback_data="monitor_open_positions"
+                )
+            ],
+        ]
+        # This is Level 3 (Main → Monitor → Open Positions) - only back to Monitor
+        buttons.extend(NavigationButtons.create_hierarchical_navigation("hub_monitor", "Monitor"))
+        keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await callback.message.edit_text(
             positions_text, parse_mode="HTML", reply_markup=keyboard
@@ -639,17 +699,16 @@ View real-time trading activity and trade history."""
             "Trade history will be available in the next update.",
         )
 
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="🔄 Refresh", callback_data="monitor_history"
-                    )
-                ],
-                [InlineKeyboardButton(text="← Monitor", callback_data="hub_monitor")],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="🔄 Refresh", callback_data="monitor_history"
+                )
+            ],
+        ]
+        # This is Level 3 (Main → Monitor → Trade History) - only back to Monitor
+        buttons.extend(NavigationButtons.create_hierarchical_navigation("hub_monitor", "Monitor"))
+        keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
 
         await callback.message.edit_text(
             history_text, parse_mode="HTML", reply_markup=keyboard
@@ -675,7 +734,7 @@ View real-time trading activity and trade history."""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -721,7 +780,7 @@ Overview of your trading account and copy trading activity.
 
     async def _show_help(self, callback: CallbackQuery, state: FSMContext):
         """Show help with navigation context"""
-        help_text = """❓ <b>Help & Getting Started</b>
+        help_text = """<b>Help & Getting Started</b>
 
 Learn how to use the copy trading bot effectively.
 
@@ -747,7 +806,7 @@ Learn how to use the copy trading bot effectively.
                         text="🔐 Register", callback_data="hub_register"
                     )
                 ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
             ]
         )
 
@@ -775,7 +834,7 @@ Learn how to use the copy trading bot effectively.
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -783,7 +842,7 @@ Learn how to use the copy trading bot effectively.
             )
             return
 
-        register_text = """🔐 <b>Account Registration</b>
+        register_text = """<b>Account Registration</b>
 
 Create your account to start copy trading with secure credentials.
 
@@ -803,7 +862,7 @@ Ready to create your account?"""
                         text="▶️ Start Registration", callback_data="reg_start_flow"
                     )
                 ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
             ]
         )
 

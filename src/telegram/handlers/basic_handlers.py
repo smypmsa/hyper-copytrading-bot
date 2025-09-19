@@ -107,7 +107,7 @@ class BasicHandlers:
                             ],
                             [
                                 InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
+                                    text="← Back to Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -148,7 +148,7 @@ class BasicHandlers:
                     ],
                     [
                         InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
+                            text="← Back to Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]
@@ -196,7 +196,7 @@ Overview of your trading account and copy trading activity.
                             ],
                             [
                                 InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
+                                    text="← Back to Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -260,7 +260,7 @@ Complete overview of your account configuration and settings.
                     ],
                     [
                         InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
+                            text="← Back to Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]
@@ -332,7 +332,7 @@ Complete overview of your account configuration and settings.
                             ],
                             [
                                 InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
+                                    text="← Back to Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -367,7 +367,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
                     ],
                     [
                         InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
+                            text="← Back to Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]
@@ -391,7 +391,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
                         ],
                         [
                             InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
+                                text="← Back to Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -417,7 +417,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
                     ],
                     [
                         InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
+                            text="← Back to Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]
@@ -736,7 +736,7 @@ Type <b>CONFIRM</b> to complete registration or <b>CANCEL</b> to abort:"""
                             ],
                             [
                                 InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
+                                    text="← Back to Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -777,7 +777,7 @@ Type <b>CONFIRM</b> to complete registration or <b>CANCEL</b> to abort:"""
                     ],
                     [
                         InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
+                            text="← Back to Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]

@@ -73,16 +73,73 @@ class CallbackPattern:
         return f"{category}_{action}"
 
 
+class NavigationButtons:
+    """Unified navigation button system following DRY principles with hierarchical navigation."""
+
+    @staticmethod
+    def back_to_main() -> InlineKeyboardButton:
+        """Standard back to main menu button - only for top-level menus."""
+        return InlineKeyboardButton(
+            text=f"{ButtonStyle.BACK.value} Back to Main Menu",
+            callback_data="hub_main",
+        )
+
+    @staticmethod
+    def back_to(target: str, label: str = None) -> InlineKeyboardButton:
+        """Dynamic back button to specific target."""
+        if label is None:
+            # Auto-generate label from target
+            label = f"← Back to {target.replace('hub_', '').replace('_', ' ').title()}"
+        else:
+            label = f"← Back to {label}"
+        return InlineKeyboardButton(text=label, callback_data=target)
+
+    @staticmethod
+    def create_hierarchical_navigation(
+        parent_target: str,
+        parent_label: str = None
+    ) -> List[List[InlineKeyboardButton]]:
+        """
+        Create hierarchical navigation - only back to immediate parent.
+        Use this for deep submenus (Level 3+).
+
+        Args:
+            parent_target: The callback_data of the parent menu
+            parent_label: Display name for the parent (auto-generated if None)
+        """
+        return [[NavigationButtons.back_to(parent_target, parent_label)]]
+
+    @staticmethod
+    def create_standard_navigation(
+        back_target: str = None,
+        back_label: str = None,
+        include_main_menu: bool = True
+    ) -> List[List[InlineKeyboardButton]]:
+        """
+        Create navigation for top-level menus (Level 2) - shows Back to Main Menu.
+
+        DEPRECATED for deep submenus - use create_hierarchical_navigation() instead.
+        """
+        navigation_rows = []
+
+        # Add specific back button if provided
+        if back_target and back_target != "hub_main":
+            navigation_rows.append([NavigationButtons.back_to(back_target, back_label)])
+
+        # Only add main menu button for top-level menus
+        if include_main_menu:
+            navigation_rows.append([NavigationButtons.back_to_main()])
+
+        return navigation_rows
+
+
 class StandardButtons:
     """Pre-defined standard buttons with consistent labels and callbacks."""
 
     @staticmethod
     def back_to_main() -> InlineKeyboardButton:
-        """Standard back to main menu button."""
-        return InlineKeyboardButton(
-            text=f"{ButtonStyle.BACK.value} Main Menu",
-            callback_data=CallbackPattern.MAIN_MENU,
-        )
+        """Standard back to main menu button - DEPRECATED: Use NavigationButtons.back_to_main()."""
+        return NavigationButtons.back_to_main()
 
     @staticmethod
     def cancel() -> InlineKeyboardButton:
@@ -139,13 +196,13 @@ class KeyboardFactory:
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text=f"{ButtonStyle.WALLET.value} Wallet",
+                        text="Wallet",
                         callback_data=CallbackPattern.build(
                             CallbackPattern.NAVIGATION, CallbackPattern.WALLET
                         ),
                     ),
                     InlineKeyboardButton(
-                        text=f"{ButtonStyle.LEADERS.value} Manage Leaders",
+                        text="Manage Leaders",
                         callback_data=CallbackPattern.build(
                             CallbackPattern.NAVIGATION, CallbackPattern.LEADERS
                         ),
@@ -153,13 +210,13 @@ class KeyboardFactory:
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"{ButtonStyle.TRADING.value} Copy Trading",
+                        text="Copy Trading",
                         callback_data=CallbackPattern.build(
                             CallbackPattern.NAVIGATION, CallbackPattern.COPYTRADING
                         ),
                     ),
                     InlineKeyboardButton(
-                        text=f"{ButtonStyle.ANALYTICS.value} Analytics",
+                        text="Analytics",
                         callback_data=CallbackPattern.build(
                             CallbackPattern.NAVIGATION, CallbackPattern.ANALYTICS
                         ),
@@ -167,7 +224,7 @@ class KeyboardFactory:
                 ],
                 [
                     InlineKeyboardButton(
-                        text=f"{ButtonStyle.SETTINGS.value} Settings",
+                        text="Settings",
                         callback_data=CallbackPattern.build(
                             CallbackPattern.NAVIGATION, CallbackPattern.SETTINGS
                         ),
@@ -179,134 +236,126 @@ class KeyboardFactory:
     @staticmethod
     def wallet_menu() -> InlineKeyboardMarkup:
         """Create wallet management keyboard."""
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.INFO.value} Check Balance",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.WALLET, CallbackPattern.VIEW, "balance"
-                        ),
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="Check Balance",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.WALLET, CallbackPattern.VIEW, "balance"
                     ),
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.EDIT.value} Update API Keys",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.WALLET, CallbackPattern.EDIT, "keys"
-                        ),
+                ),
+                InlineKeyboardButton(
+                    text="Update API Keys",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.WALLET, CallbackPattern.EDIT, "keys"
                     ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.STATS.value} View Details",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.WALLET, CallbackPattern.VIEW, "details"
-                        ),
-                    )
-                ],
-                [StandardButtons.back_to_main()],
-            ]
-        )
+                ),
+            ],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
     def leaders_menu() -> InlineKeyboardMarkup:
         """Create leaders management keyboard."""
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.ADD.value} Add Leader",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.LEADERS, CallbackPattern.ADD
-                        ),
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text=f"{ButtonStyle.ADD.value} Add Leader",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.LEADERS, CallbackPattern.ADD
                     ),
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.EDIT.value} Edit Leaders",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.LEADERS, CallbackPattern.EDIT
-                        ),
+                ),
+                InlineKeyboardButton(
+                    text="Edit Leaders",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.LEADERS, CallbackPattern.EDIT
                     ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.INFO.value} View Leaders",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.LEADERS, CallbackPattern.VIEW
-                        ),
-                    )
-                ],
-                [StandardButtons.back_to_main()],
-            ]
-        )
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="View Leaders",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.LEADERS, CallbackPattern.VIEW
+                    ),
+                )
+            ],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
     def copy_trading_menu() -> InlineKeyboardMarkup:
         """Create copy trading control keyboard."""
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.PLAY.value} Start Copying",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.COPYTRADING, CallbackPattern.START
-                        ),
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text=f"{ButtonStyle.PLAY.value} Start Copying",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.COPYTRADING, CallbackPattern.START
                     ),
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.PAUSE.value} Pause Copying",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.COPYTRADING, CallbackPattern.PAUSE
-                        ),
+                ),
+                InlineKeyboardButton(
+                    text=f"{ButtonStyle.PAUSE.value} Pause Copying",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.COPYTRADING, CallbackPattern.PAUSE
                     ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.STOP.value} Stop Copying",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.COPYTRADING, CallbackPattern.STOP
-                        ),
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"{ButtonStyle.STOP.value} Stop Copying",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.COPYTRADING, CallbackPattern.STOP
                     ),
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.INFO.value} View Status",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.COPYTRADING, CallbackPattern.VIEW, "status"
-                        ),
+                ),
+                InlineKeyboardButton(
+                    text=f"{ButtonStyle.INFO.value} View Status",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.COPYTRADING, CallbackPattern.VIEW, "status"
                     ),
-                ],
-                [StandardButtons.back_to_main()],
-            ]
-        )
+                ),
+            ],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
     def analytics_menu() -> InlineKeyboardMarkup:
         """Create analytics keyboard."""
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.STATS.value} Performance",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.ANALYTICS,
-                            CallbackPattern.VIEW,
-                            "performance",
-                        ),
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="Performance",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.ANALYTICS,
+                        CallbackPattern.VIEW,
+                        "performance",
                     ),
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.TRADING.value} Trade History",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.ANALYTICS, CallbackPattern.VIEW, "history"
-                        ),
+                ),
+                InlineKeyboardButton(
+                    text="Trade History",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.ANALYTICS, CallbackPattern.VIEW, "history"
                     ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"{ButtonStyle.INFO.value} Portfolio",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.ANALYTICS, CallbackPattern.VIEW, "portfolio"
-                        ),
-                    )
-                ],
-                [StandardButtons.back_to_main()],
-            ]
-        )
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="Portfolio",
+                    callback_data=CallbackPattern.build(
+                        CallbackPattern.ANALYTICS, CallbackPattern.VIEW, "portfolio"
+                    ),
+                )
+            ],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
     def settings_menu(settings_data: Optional[Dict[str, Any]] = None) -> InlineKeyboardMarkup:
@@ -319,33 +368,33 @@ class KeyboardFactory:
                 "notifications_enabled": True,
             }
 
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text=f"Take Profit: {settings_data.get('take_profit', 0.05) * 100:.1f}%",
-                        callback_data="settings_take_profit",
-                    ),
-                    InlineKeyboardButton(
-                        text=f"Stop Loss: {settings_data.get('stop_loss', 0.02) * 100:.1f}%",
-                        callback_data="settings_stop_loss",
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"Max Position: ${settings_data.get('max_position_size', 1000)}",
-                        callback_data="settings_max_position",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text=f"Notifications: {'ON' if settings_data.get('notifications_enabled', True) else 'OFF'}",
-                        callback_data="settings_notifications",
-                    )
-                ],
-                [StandardButtons.back_to_main()],
-            ]
-        )
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text=f"Take Profit: {settings_data.get('take_profit', 0.05) * 100:.1f}%",
+                    callback_data="settings_take_profit",
+                ),
+                InlineKeyboardButton(
+                    text=f"Stop Loss: {settings_data.get('stop_loss', 0.02) * 100:.1f}%",
+                    callback_data="settings_stop_loss",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"Max Position: ${settings_data.get('max_position_size', 1000)}",
+                    callback_data="settings_max_position",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=f"Notifications: {'✅ ON' if settings_data.get('notifications_enabled', True) else '❌ OFF'}",
+                    callback_data="settings_notifications",
+                )
+            ],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
     def leader_list(
@@ -374,12 +423,10 @@ class KeyboardFactory:
             )
 
         # Add control buttons
-        keyboard.append(
-            [
-                StandardButtons.add(CallbackPattern.LEADERS),
-                StandardButtons.back_to_main(),
-            ]
-        )
+        keyboard.append([StandardButtons.add(CallbackPattern.LEADERS)])
+
+        # Add standardized navigation
+        keyboard.extend(NavigationButtons.create_standard_navigation())
 
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
@@ -463,16 +510,15 @@ class KeyboardFactory:
 
     @staticmethod
     def back_navigation_keyboard(
-        back_to: str, back_text: str = "← Back", include_main_menu: bool = True
+        back_to: str, back_text: str = None, include_main_menu: bool = False
     ) -> InlineKeyboardMarkup:
-        """Context-aware back navigation keyboard"""
-        buttons = [[InlineKeyboardButton(text=back_text, callback_data=back_to)]]
-
-        if include_main_menu and back_to != "hub_main":
-            buttons.append(
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
-            )
-
+        """Context-aware back navigation keyboard - REFACTORED for hierarchical navigation"""
+        if include_main_menu:
+            # Top-level menu (Level 2) - shows "Back to Main Menu"
+            buttons = NavigationButtons.create_standard_navigation()
+        else:
+            # Deep submenu (Level 3+) - shows only "Back to Parent"
+            buttons = NavigationButtons.create_hierarchical_navigation(back_to, back_text)
         return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
@@ -480,9 +526,9 @@ class KeyboardFactory:
         primary_action: Optional[Tuple[str, str]] = None,  # (text, callback)
         secondary_action: Optional[Tuple[str, str]] = None,  # (text, callback)
         back_to: str = "hub_main",
-        include_main_menu: bool = True,
+        include_main_menu: bool = False,  # Changed default to False for hierarchical nav
     ) -> InlineKeyboardMarkup:
-        """Create contextual keyboard with primary/secondary actions"""
+        """Create contextual keyboard with primary/secondary actions - REFACTORED for hierarchical navigation"""
         buttons = []
 
         if primary_action and secondary_action:
@@ -505,14 +551,13 @@ class KeyboardFactory:
                 ]
             )
 
-        # Add back navigation
-        if back_to != "hub_main":
-            buttons.append([InlineKeyboardButton(text="← Back", callback_data=back_to)])
-
-        if include_main_menu:
-            buttons.append(
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")]
-            )
+        # Add hierarchical navigation
+        if back_to == "hub_main" or include_main_menu:
+            # Top-level menu - show "Back to Main Menu"
+            buttons.extend(NavigationButtons.create_standard_navigation())
+        else:
+            # Deep submenu - show only "Back to Parent"
+            buttons.extend(NavigationButtons.create_hierarchical_navigation(back_to))
 
         return InlineKeyboardMarkup(inline_keyboard=buttons)
 
@@ -526,12 +571,12 @@ class KeyboardFactory:
         action: str, item_id: Optional[str] = None, context: Optional[str] = None
     ) -> InlineKeyboardMarkup:
         """Create confirmation keyboard for destructive actions."""
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [StandardButtons.confirm(action, item_id), StandardButtons.cancel()],
-                [StandardButtons.back_to_main()],
-            ]
-        )
+        buttons = [
+            [StandardButtons.confirm(action, item_id), StandardButtons.cancel()],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
 
     @staticmethod
     def pagination(
@@ -567,7 +612,8 @@ class KeyboardFactory:
 
             keyboard.append(row)
 
-        keyboard.append([StandardButtons.back_to_main()])
+        # Add standardized navigation
+        keyboard.extend(NavigationButtons.create_standard_navigation())
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
@@ -642,6 +688,7 @@ class MessageFormatter:
 __all__ = [
     "ButtonStyle",
     "CallbackPattern",
+    "NavigationButtons",  # New unified navigation system
     "StandardButtons",
     "KeyboardFactory",
     "MessageFormatter",

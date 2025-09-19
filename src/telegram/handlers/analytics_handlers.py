@@ -15,8 +15,7 @@ from .navigation_handler import NavigationHandler
 logger = structlog.get_logger()
 
 
-class AnalyticsCallback(CallbackData):
-    __prefix__ = "analytics"
+class AnalyticsCallback(CallbackData, prefix="analytics"):
     action: str
     period: Optional[str] = None
     page: Optional[int] = None
@@ -117,7 +116,6 @@ class AnalyticsHandlers:
                 )
             )
             keyboard.add(
-                types.InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")
             )
             keyboard.adjust(2, 2, 1)
 

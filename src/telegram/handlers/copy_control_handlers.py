@@ -11,6 +11,7 @@ from aiogram.types import (
 )
 from aiogram.filters import Command
 import structlog
+from ..ui.keyboards import NavigationButtons
 
 logger = structlog.get_logger()
 
@@ -84,11 +85,6 @@ class CopyControlHandlers:
                                     text="🔐 Register", callback_data="hub_register"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -115,11 +111,6 @@ class CopyControlHandlers:
                                     text="Control Room", callback_data="hub_copycontrol"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -142,11 +133,6 @@ class CopyControlHandlers:
                             [
                                 InlineKeyboardButton(
                                     text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -174,11 +160,6 @@ class CopyControlHandlers:
                             [
                                 InlineKeyboardButton(
                                     text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -234,11 +215,6 @@ class CopyControlHandlers:
                                     text="Control Room", callback_data="hub_copycontrol"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -260,11 +236,6 @@ class CopyControlHandlers:
                                     text="Control Room", callback_data="hub_copycontrol"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -279,11 +250,6 @@ class CopyControlHandlers:
                         [
                             InlineKeyboardButton(
                                 text="Control Room", callback_data="hub_copycontrol"
-                            )
-                        ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -309,11 +275,6 @@ class CopyControlHandlers:
                                     text="🔐 Register", callback_data="hub_register"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -336,11 +297,6 @@ class CopyControlHandlers:
                             [
                                 InlineKeyboardButton(
                                     text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -369,11 +325,6 @@ class CopyControlHandlers:
                             [
                                 InlineKeyboardButton(
                                     text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -414,11 +365,6 @@ class CopyControlHandlers:
                                     text="Control Room", callback_data="hub_copycontrol"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -440,11 +386,6 @@ class CopyControlHandlers:
                                     text="Control Room", callback_data="hub_copycontrol"
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     ),
                 )
@@ -461,103 +402,57 @@ class CopyControlHandlers:
                                 text="Control Room", callback_data="hub_copycontrol"
                             )
                         ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
-                            )
-                        ],
                     ]
                 ),
             )
 
     async def _handle_pause_trading(self, callback: CallbackQuery):
-        """Handle pause trading - implement global pause state"""
+        """Handle pause trading - redirect to unified Control Room after action"""
         user_id = callback.from_user.id
 
         try:
-            # ✅ Backend - global_trading_paused state implemented in database
-            # ✅ Backend - this does not affect individual leader is_active status
-            # ✅ Backend - when paused, copy trading system checks this flag before processing trades
-
             # Set global pause state in database
             await self.db.set_global_trading_pause(user_id, True)
-
-            # Show that trading is paused
-            await callback.message.edit_text(
-                "⏸️ <b>Trading Paused</b>\n\n"
-                "Copy trading has been paused. Your leader subscriptions remain active, but no new trades will be copied until you resume.\n\n"
-                "💡 <b>Note:</b> Existing positions are unchanged.",
-                parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup(
-                    inline_keyboard=[
-                        [
-                            InlineKeyboardButton(
-                                text="▶️ Resume Trading",
-                                callback_data="copy_resume_trading",
-                            )
-                        ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
-                            )
-                        ],
-                    ]
-                ),
-            )
-
             logger.info("Trading paused via control room", user_id=user_id)
+
+            # Redirect to unified Control Room menu (DRY principle)
+            from .navigation_handler import NavigationHandler
+            nav = NavigationHandler(self.db)
+            from aiogram.fsm.context import FSMContext
+
+            # Create a mock state context
+            class MockState:
+                async def clear(self):
+                    pass
+
+            state = MockState()
+            await nav._show_copy_control(callback, state)
 
         except Exception as e:
             logger.error("Pause trading error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error pausing trading")
 
     async def _handle_resume_trading(self, callback: CallbackQuery):
-        """Handle resume trading - clear global pause state"""
+        """Handle resume trading - redirect to unified Control Room after action"""
         user_id = callback.from_user.id
 
         try:
-            # ✅ Backend - global_trading_paused state can be cleared in database
-            # ✅ Backend - trading resumes only for leaders with is_active=True
-            # ✅ Backend - WebSocket connections maintained during pause/resume
-
             # Clear global pause state in database
             await self.db.set_global_trading_pause(user_id, False)
+            logger.info("Trading resumed via control room", user_id=user_id)
 
-            # Get current enabled leaders count for display
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-            enabled_count = (
-                sum(1 for sub in subscriptions if sub.get("is_active", False))
-                if subscriptions
-                else 0
-            )
+            # Redirect to unified Control Room menu (DRY principle)
+            from .navigation_handler import NavigationHandler
+            nav = NavigationHandler(self.db)
+            from aiogram.fsm.context import FSMContext
 
-            await callback.message.edit_text(
-                "▶️ <b>Trading Resumed</b>\n\n"
-                f"Copy trading has been resumed. Monitoring {enabled_count} active leader(s).\n\n"
-                "🔄 <b>Status:</b> Copying trades from enabled leaders",
-                parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup(
-                    inline_keyboard=[
-                        [
-                            InlineKeyboardButton(
-                                text="⏸️ Pause Trading",
-                                callback_data="copy_pause_trading",
-                            )
-                        ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
-                            )
-                        ],
-                    ]
-                ),
-            )
+            # Create a mock state context
+            class MockState:
+                async def clear(self):
+                    pass
 
-            logger.info(
-                "Trading resumed via control room",
-                user_id=user_id,
-                enabled_leaders=enabled_count,
-            )
+            state = MockState()
+            await nav._show_copy_control(callback, state)
 
         except Exception as e:
             logger.error("Resume trading error", user_id=user_id, error=str(e))

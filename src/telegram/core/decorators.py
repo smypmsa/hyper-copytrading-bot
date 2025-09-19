@@ -181,11 +181,10 @@ def require_callback_answer(answer_text: str = "Processing..."):
             try:
                 result = await func(self, callback, *args, **kwargs)
                 # Answer callback query if not already answered
-                if not callback.bot.session.is_closed():
-                    try:
-                        await callback.answer(answer_text)
-                    except Exception:
-                        pass  # Callback may already be answered
+                try:
+                    await callback.answer(answer_text)
+                except Exception:
+                    pass  # Callback may already be answered
                 return result
             except Exception:
                 # Answer callback even on error

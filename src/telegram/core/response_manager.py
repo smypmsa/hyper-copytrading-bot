@@ -28,7 +28,7 @@ class ResponseManager:
                         text="🔐 Register", callback_data="hub_register"
                     )
                 ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data=return_to)],
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data=return_to)],
             ]
         )
 
@@ -52,7 +52,7 @@ class ResponseManager:
                         text="💰 Setup Wallet", callback_data="hub_wallet"
                     )
                 ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data=return_to)],
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data=return_to)],
             ]
         )
 
@@ -86,7 +86,7 @@ class ResponseManager:
             )
 
         keyboard_buttons.append(
-            [InlineKeyboardButton(text="← Main Menu", callback_data=return_to)]
+            [InlineKeyboardButton(text="← Back to Main Menu", callback_data=return_to)]
         )
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=keyboard_buttons)
@@ -118,7 +118,7 @@ class ResponseManager:
             )
 
         keyboard_buttons.append(
-            [InlineKeyboardButton(text="← Main Menu", callback_data=return_to)]
+            [InlineKeyboardButton(text="← Back to Main Menu", callback_data=return_to)]
         )
 
         keyboard = InlineKeyboardMarkup(inline_keyboard=keyboard_buttons)
@@ -142,7 +142,7 @@ class ResponseManager:
         """Standard coming soon response using MessageFormatter"""
         keyboard = InlineKeyboardMarkup(
             inline_keyboard=[
-                [InlineKeyboardButton(text="← Main Menu", callback_data=return_to)]
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data=return_to)]
             ]
         )
 
@@ -181,7 +181,7 @@ class ResponseManager:
                         text="❌ Cancel", callback_data=cancel_callback
                     ),
                 ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
+                [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
             ]
         )
 

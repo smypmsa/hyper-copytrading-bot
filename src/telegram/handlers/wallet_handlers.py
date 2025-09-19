@@ -14,7 +14,7 @@ from aiogram.fsm.context import FSMContext
 import structlog
 
 from ..ui.states import WalletStates
-from ..ui.keyboards import MessageFormatter
+from ..ui.keyboards import MessageFormatter, NavigationButtons
 from ..core.decorators import standard_handler, require_registration
 
 logger = structlog.get_logger()
@@ -74,11 +74,6 @@ class WalletHandlers:
                     [
                         InlineKeyboardButton(
                             text="Update API Keys", callback_data="wallet_update_keys"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]
@@ -150,11 +145,6 @@ Select an option below:"""
                                 text="← Back to Wallet", callback_data="wallet_back"
                             )
                         ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
-                            )
-                        ],
                     ]
                 )
 
@@ -176,11 +166,6 @@ Select an option below:"""
                         [
                             InlineKeyboardButton(
                                 text="← Back to Wallet", callback_data="wallet_back"
-                            )
-                        ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
                             )
                         ],
                     ]
@@ -209,11 +194,6 @@ Select an option below:"""
                             [
                                 InlineKeyboardButton(
                                     text="← Back to Wallet", callback_data="wallet_back"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -246,11 +226,6 @@ Select an option below:"""
                             [
                                 InlineKeyboardButton(
                                     text="← Back to Wallet", callback_data="wallet_back"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -372,7 +347,7 @@ Select an option below:"""
                     ],
                     [
                         InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
+                            text="← Back to Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]

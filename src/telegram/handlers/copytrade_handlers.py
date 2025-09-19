@@ -14,7 +14,7 @@ from aiogram.fsm.context import FSMContext
 import structlog
 
 from ..ui.states import LeaderSetupStates
-from ..ui.keyboards import ButtonStyle
+from ..ui.keyboards import ButtonStyle, NavigationButtons
 
 logger = structlog.get_logger()
 
@@ -52,68 +52,27 @@ class CopytradeHandlers:
         )
 
     async def handle_copytrade(self, message: Message, state: FSMContext):
-        """Handle /copytrade command for leader setup and management"""
+        """Handle /copytrade command - redirect to unified hub interface"""
         user_id = message.from_user.id
 
         # Clear any existing FSM state first
         await state.clear()
 
         try:
-            # Check if user is registered
-            user_data = await self.db.get_user(user_id)
-            if not user_data:
-                await message.reply("❌ Please register first using /register")
-                return
-
-            # Get current subscriptions
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-
-            # Create inline keyboard for copytrade menu with hub navigation
-            keyboard = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="Add Leader", callback_data="copytrade_add_leader"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="View Leaders", callback_data="copytrade_view_subs"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="Edit Leaders", callback_data="copytrade_manage"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
-                        )
-                    ],
-                ]
-            )
-
-            # Build status text
-            active_subs = [sub for sub in subscriptions if sub.get("is_active")]
-            total_subs = len(subscriptions)
-            active_count = len(active_subs)
-
-            copytrade_text = f"""📊 <b>Manage Leaders</b>
-
-Add and manage the professional traders you want to copy.
-
-<b>Leader Status:</b>
-• Total Leaders: {total_subs}
-• Active: {active_count}
-• Inactive: {total_subs - active_count}
-
-<b>Account Ready:</b>
-• API Keys: {"Configured" if user_data.get("encrypted_api_key") else "Not Configured"}
-• Wallet: {"Connected" if user_data.get("wallet_address") else "Not Connected"}"""
-
+            # Send message with hub_copytrade button to maintain unified UX
             await message.reply(
-                copytrade_text, parse_mode="HTML", reply_markup=keyboard
+                "📊 <b>Copy Trading</b>\n\n"
+                "Access your copy trading management through the interface below:",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="Open Manage Leaders", callback_data="hub_copytrade"
+                            )
+                        ]
+                    ]
+                ),
             )
 
         except Exception as e:
@@ -133,6 +92,19 @@ Add and manage the professional traders you want to copy.
             if action == "add_leader":
                 # Go directly to custom address entry
                 await state.set_state(LeaderSetupStates.waiting_for_address)
+                # Level 3 navigation: Main → Manage Leaders → Add Leader
+                buttons = [
+                    [
+                        InlineKeyboardButton(
+                            text="❌ Cancel", callback_data="copytrade_back"
+                        )
+                    ],
+                ]
+                # Add hierarchical navigation - only back to Manage Leaders
+                buttons.extend(NavigationButtons.create_hierarchical_navigation(
+                    "hub_copytrade", "Manage Leaders"
+                ))
+
                 await callback.message.edit_text(
                     "➕ <b>Add New Leader</b>\n\n"
                     "Enter the Hyperliquid wallet address of the trader you want to copy.\n\n"
@@ -140,20 +112,7 @@ Add and manage the professional traders you want to copy.
                     "<code>0x1234567890abcdef1234567890abcdef12345678</code>\n\n"
                     "⚠️ Make sure this is a verified professional trader address.",
                     parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="❌ Cancel", callback_data="copytrade_back"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
-                        ]
-                    ),
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
                 )
 
             elif action == "view_subs":
@@ -169,14 +128,9 @@ Add and manage the professional traders you want to copy.
                         "Use 'Add Leader' to start copy trading.",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(
-                            inline_keyboard=[
-                                [
-                                    InlineKeyboardButton(
-                                        text="← Back to Manage Leaders",
-                                        callback_data="copytrade_back",
-                                    )
-                                ]
-                            ]
+                            inline_keyboard=NavigationButtons.create_hierarchical_navigation(
+                                "hub_copytrade", "Manage Leaders"
+                            )
                         ),
                     )
                 else:
@@ -207,14 +161,9 @@ Add and manage the professional traders you want to copy.
                         subs_text,
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(
-                            inline_keyboard=[
-                                [
-                                    InlineKeyboardButton(
-                                        text="← Back to Manage Leaders",
-                                        callback_data="copytrade_back",
-                                    )
-                                ]
-                            ]
+                            inline_keyboard=NavigationButtons.create_hierarchical_navigation(
+                                "hub_copytrade", "Manage Leaders"
+                            )
                         ),
                     )
 
@@ -229,14 +178,9 @@ Add and manage the professional traders you want to copy.
                         "Add some leaders first to manage them.",
                         parse_mode="HTML",
                         reply_markup=InlineKeyboardMarkup(
-                            inline_keyboard=[
-                                [
-                                    InlineKeyboardButton(
-                                        text="← Back to Manage Leaders",
-                                        callback_data="copytrade_back",
-                                    )
-                                ]
-                            ]
+                            inline_keyboard=NavigationButtons.create_hierarchical_navigation(
+                                "hub_copytrade", "Manage Leaders"
+                            )
                         ),
                     )
                 else:
@@ -374,11 +318,6 @@ Add and manage the professional traders you want to copy.
                             text="Edit Leaders", callback_data="copytrade_manage"
                         )
                     ],
-                    [
-                        InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
-                        )
-                    ],
                 ]
             )
 
@@ -492,11 +431,6 @@ Select an action:"""
                                 text="❌ Cancel", callback_data="copytrade_back"
                             )
                         ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
-                            )
-                        ],
                     ]
                 )
 
@@ -519,11 +453,6 @@ Select an action:"""
                             [
                                 InlineKeyboardButton(
                                     text="❌ Cancel", callback_data="copytrade_back"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
@@ -571,11 +500,6 @@ Select an action:"""
                         InlineKeyboardButton(
                             text="← Back to Add Leader",
                             callback_data="copytrade_add_leader",
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="← Main Menu", callback_data="hub_main"
                         )
                     ],
                 ]
@@ -690,11 +614,6 @@ Select an action:"""
                                     callback_data="copytrade_back",
                                 )
                             ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
-                                )
-                            ],
                         ]
                     )
 
@@ -725,11 +644,6 @@ Select an action:"""
                                     InlineKeyboardButton(
                                         text="← Back to Manage Leaders",
                                         callback_data="copytrade_back",
-                                    )
-                                ],
-                                [
-                                    InlineKeyboardButton(
-                                        text="← Main Menu", callback_data="hub_main"
                                     )
                                 ],
                             ]
@@ -1109,11 +1023,6 @@ Select an action:"""
                                 callback_data="copytrade_back",
                             )
                         ],
-                        [
-                            InlineKeyboardButton(
-                                text="← Main Menu", callback_data="hub_main"
-                            )
-                        ],
                     ]
                 )
 
@@ -1146,11 +1055,6 @@ Select an action:"""
                                 InlineKeyboardButton(
                                     text="← Back to Manage Leaders",
                                     callback_data="copytrade_back",
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Main Menu", callback_data="hub_main"
                                 )
                             ],
                         ]
