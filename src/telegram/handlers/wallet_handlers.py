@@ -19,6 +19,7 @@ from ..core.decorators import require_registration, standard_handler
 from ..core.response_manager import ResponseManager
 from ..ui.keyboards import KeyboardFactory
 from ..ui.states import WalletStates
+from ..ui.text_constants import UIText, StatusText
 
 logger = structlog.get_logger()
 
@@ -74,9 +75,7 @@ class WalletHandlers:
 
         except Exception as e:
             logger.error("Wallet command error", user_id=user_id, error=str(e))
-            await message.reply(
-                "❌ Unable to load wallet information. Please try again later."
-            )
+            await message.reply(UIText.ERROR_LOADING_DATA)
 
     @standard_handler(requires_registration=True, context_name="wallet management")
     async def handle_wallet_callback(self, callback: CallbackQuery, state: FSMContext) -> None:
@@ -95,20 +94,18 @@ class WalletHandlers:
                 else:
                     masked_address = wallet_addr
 
-                info_text = f"""📋 <b>Wallet Information</b>
-
-<b>Account Details:</b>
-• Telegram ID: <code>{user_data.get("telegram_id")}</code>
-• Username: <code>{user_data.get("username", "Not set")}</code>
-• Wallet Address: <code>{masked_address}</code>
-• Registered: <code>{user_data.get("created_at")}</code>
-• Last Login: <code>{user_data.get("last_login", "Never")}</code>
-• Status: <code>{"✅ Active" if user_data.get("is_active") else "❌ Inactive"}</code>
-
-<b>API Configuration:</b>
-• API Key: <code>{"✅ Configured" if user_data.get("encrypted_api_key") else "❌ Not Set"}</code>
-• Secret Key: <code>{"✅ Configured" if user_data.get("encrypted_secret_key") else "❌ Not Set"}</code>
-• Encryption: <code>{"✅ Active" if user_data.get("encryption_salt") else "❌ None"}</code>"""
+                info_text = UIText.format_text(
+                    UIText.WALLET_OVERVIEW,
+                    telegram_id=user_data.get("telegram_id"),
+                    username=user_data.get("username", "Not set"),
+                    wallet_address=masked_address,
+                    registration_date=user_data.get("created_at"),
+                    last_login=user_data.get("last_login", "Never"),
+                    status="✅ Active" if user_data.get("is_active") else "❌ Inactive",
+                    api_key_status="✅ Configured" if user_data.get("encrypted_api_key") else "❌ Not Set",
+                    secret_key_status="✅ Configured" if user_data.get("encrypted_secret_key") else "❌ Not Set",
+                    encryption_status="✅ Active" if user_data.get("encryption_salt") else "❌ None"
+                )
 
                 back_keyboard = InlineKeyboardMarkup(
                     inline_keyboard=[
@@ -144,13 +141,7 @@ class WalletHandlers:
                 )
 
                 await callback.message.edit_text(
-                    "🔐 <b>Update API Keys</b>\n\n"
-                    "Replace your current API keys with new credentials.\n\n"
-                    "⚠️ <b>Warning:</b> This will overwrite existing keys.\n\n"
-                    "Please enter your new Hyperliquid API key:\n"
-                    "• Format: Can include or omit '0x' prefix\n"
-                    "• Example: 1234567890abcdef... or 0x1234567890abcdef...\n\n"
-                    "Use the buttons below to cancel if needed.",
+                    UIText.WALLET_API_KEY_STEP,
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard,
                 )
@@ -186,9 +177,7 @@ class WalletHandlers:
                         )
 
                         await callback.message.edit_text(
-                            "❌ <b>API Keys Required</b>\n\n"
-                            "Please configure your API keys first to check balance.\n\n"
-                            "You need both API key and secret key to access your account data.",
+                            UIText.ERROR_LOADING_DATA,
                             parse_mode="HTML",
                             reply_markup=back_keyboard,
                         )
@@ -259,7 +248,7 @@ class WalletHandlers:
                         # Handle "message is not modified" error gracefully
                         if "message is not modified" in str(edit_error).lower():
                             # Just answer the callback to acknowledge the refresh
-                            await callback.answer("✅ Balance refreshed (no changes)", show_alert=False)
+                            await callback.answer(UIText.SUCCESS_BALANCE_REFRESHED, show_alert=False)
                         else:
                             # Re-raise other errors
                             raise edit_error
@@ -278,12 +267,7 @@ class WalletHandlers:
                     )
 
                     await callback.message.edit_text(
-                        "❌ <b>Balance Check Failed</b>\n\n"
-                        "Unable to retrieve account balance. This could be due to:\n"
-                        "• Invalid API keys\n"
-                        "• Network connectivity issues\n"
-                        "• Hyperliquid API temporarily unavailable\n\n"
-                        "Please check your API keys and try again.",
+                        UIText.WALLET_BALANCE_FAILED,
                         parse_mode="HTML",
                         reply_markup=back_keyboard,
                     )
@@ -308,10 +292,7 @@ class WalletHandlers:
 
                     if not api_key or not secret_key:
                         await callback.message.edit_text(
-                            "🔍 <b>Connection Test</b>\n\n"
-                            "Test connectivity with Hyperliquid trading API.\n\n"
-                            "❌ <b>API Keys Not Configured</b>\n\n"
-                            "Configure your API keys first using 'Update API Keys'.",
+                            UIText.ERROR_LOADING_DATA,
                             parse_mode="HTML",
                             reply_markup=back_keyboard,
                         )
@@ -326,9 +307,7 @@ class WalletHandlers:
 
                             if not wallet_address:
                                 await callback.message.edit_text(
-                                    "🔍 <b>Connection Test</b>\n\n"
-                                    "❌ <b>Wallet Address Not Found</b>\n\n"
-                                    "Please complete registration first.",
+                                    UIText.ERROR_LOADING_DATA,
                                     parse_mode="HTML",
                                     reply_markup=back_keyboard,
                                 )
@@ -348,13 +327,7 @@ class WalletHandlers:
                             account_value = state_data.get("marginSummary", {}).get("accountValue", "0")
 
                             await callback.message.edit_text(
-                                "🔍 <b>Connection Test</b>\n\n"
-                                "✅ <b>Connection Successful!</b>\n\n"
-                                "• API keys are valid\n"
-                                "• Connected to Hyperliquid mainnet\n"
-                                "• Account accessible\n"
-                                f"• Account value: ${float(account_value):,.2f}\n\n"
-                                "Your setup is ready for copy trading!",
+                                UIText.WALLET_CONNECTION_SUCCESS,
                                 parse_mode="HTML",
                                 reply_markup=back_keyboard,
                             )
@@ -363,20 +336,13 @@ class WalletHandlers:
                             logger.error("API connection test failed", user_id=user_id, error=str(test_error))
 
                             await callback.message.edit_text(
-                                "🔍 <b>Connection Test</b>\n\n"
-                                "❌ <b>Connection Failed</b>\n\n"
-                                "Unable to connect to Hyperliquid API. Issues could be:\n"
-                                "• Invalid API keys\n"
-                                "• Incorrect wallet address\n"
-                                "• Network connectivity problems\n"
-                                "• Hyperliquid API temporarily unavailable\n\n"
-                                "Please verify your configuration and try again.",
+                                UIText.WALLET_CONNECTION_FAILED,
                                 parse_mode="HTML",
                                 reply_markup=back_keyboard,
                             )
                 except Exception as e:
                     logger.error("Connection test error", user_id=user_id, error=str(e))
-                    await callback.answer("❌ Connection test failed")
+                    await callback.answer(UIText.ERROR_CONNECTION_TEST_FAILED)
 
             elif action == "back":
                 await self._show_wallet_menu(callback.message, user_id)
@@ -395,7 +361,7 @@ class WalletHandlers:
                     new_secret_key = state_data.get("new_secret_key")
 
                     if not new_api_key or not new_secret_key:
-                        await callback.answer("❌ Error: Missing key data")
+                        await callback.answer(UIText.ERROR_MISSING_KEY_DATA)
                         await self._show_wallet_menu(callback.message, user_id)
                         await state.clear()
                         return
@@ -419,33 +385,27 @@ class WalletHandlers:
                         )
 
                         await callback.message.edit_text(
-                            "✅ <b>API Keys Updated Successfully</b>\n\n"
-                            "Your new API keys have been encrypted and stored securely.\n\n"
-                            "You can now:\n"
-                            "• Test connection using 'Test Connection'\n"
-                            "• Check your account balance\n"
-                            "• Start copy trading operations\n\n"
-                            "All credentials are encrypted with enterprise-grade security.",
+                            UIText.WALLET_API_KEYS_UPDATED,
                             parse_mode="HTML",
                             reply_markup=back_keyboard,
                         )
-                        await callback.answer("✅ API keys updated successfully!")
+                        await callback.answer(UIText.SUCCESS_API_KEYS_UPDATED)
                     else:
-                        await callback.answer("❌ Failed to update API keys")
+                        await callback.answer(UIText.ERROR_FAILED_UPDATE_KEYS)
                         await self._show_wallet_menu(callback.message, user_id)
 
                     await state.clear()
 
                 except Exception as e:
                     logger.error("Confirm keys error", user_id=user_id, error=str(e))
-                    await callback.answer("❌ Error updating keys")
+                    await callback.answer(UIText.ERROR_UPDATING_KEYS)
                     await state.clear()
 
             await callback.answer()
 
         except Exception as e:
             logger.error("Wallet callback error", user_id=user_id, error=str(e))
-            await callback.answer("❌ Error processing request")
+            await callback.answer(UIText.ERROR_PROCESSING_REQUEST)
 
     async def _show_wallet_menu(self, message: Message, user_id: int) -> None:
         """Helper method to show the wallet menu"""
@@ -482,9 +442,7 @@ class WalletHandlers:
                 )
                 # If we can't delete the message, we must not process the key
                 await message.reply(
-                    "❌ <b>Security Error</b>\n\n"
-                    "Unable to securely delete your message. "
-                    "Please delete your message manually and try again.",
+                    UIText.ERROR_SECURITY_ERROR,
                     parse_mode="HTML",
                 )
                 await state.clear()
@@ -501,7 +459,7 @@ class WalletHandlers:
                     inline_keyboard=[
                         [
                             InlineKeyboardButton(
-                                text="❌ Cancel", callback_data="wallet_cancel_update"
+                                text=UIText.ACTION_CANCEL, callback_data="wallet_cancel_update"
                             )
                         ],
                         [
@@ -515,12 +473,7 @@ class WalletHandlers:
                 # Send new message to user instead of replying to deleted message
                 await message.bot.send_message(
                     chat_id=user_id,
-                    text="❌ <b>Invalid API Key Format</b>\n\n"
-                    "Please enter a valid Hyperliquid API key:\n"
-                    "• Can start with or without '0x' (we'll add it automatically)\n"
-                    "• Must be at least 40 hex characters long\n"
-                    "• Example: 1234567890abcdef... or 0x1234567890abcdef...\n\n"
-                    "Please try again:",
+                    text=UIText.ERROR_INVALID_API_KEY_FORMAT,
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard,
                 )
@@ -549,13 +502,7 @@ class WalletHandlers:
             # Send new message to user instead of replying to deleted message
             await message.bot.send_message(
                 chat_id=user_id,
-                text="🔐 <b>Secret Key Required</b>\n\n"
-                f"✅ API Key: <code>0x***...{api_key[-4:]}</code>\n"
-                "🔒 <i>Your API key message was securely deleted</i>\n\n"
-                "Now please enter your Hyperliquid secret key:\n"
-                "• Can start with or without '0x' (we'll add it automatically)\n"
-                "• Example: abcdef1234567890... or 0xabcdef1234567890...\n\n"
-                "Or use the buttons below to cancel:",
+                text=UIText.format_text(UIText.WALLET_SECRET_KEY_STEP, api_key_suffix=api_key[-4:]),
                 parse_mode="HTML",
                 reply_markup=cancel_keyboard,
             )
@@ -566,8 +513,7 @@ class WalletHandlers:
             try:
                 await message.bot.send_message(
                     chat_id=user_id,
-                    text="❌ <b>Error Processing API Key</b>\n\n"
-                    "An unexpected error occurred. Please try again later.",
+                    text=UIText.ERROR_PROCESSING_API_KEY,
                     parse_mode="HTML",
                 )
             except Exception as send_error:
@@ -597,9 +543,7 @@ class WalletHandlers:
                 )
                 # If we can't delete the message, we must not process the key
                 await message.reply(
-                    "❌ <b>Security Error</b>\n\n"
-                    "Unable to securely delete your message. "
-                    "Please delete your message manually and try again.",
+                    UIText.ERROR_SECURITY_ERROR,
                     parse_mode="HTML",
                 )
                 await state.clear()
@@ -620,7 +564,7 @@ class WalletHandlers:
                     inline_keyboard=[
                         [
                             InlineKeyboardButton(
-                                text="❌ Cancel", callback_data="wallet_cancel_update"
+                                text=UIText.ACTION_CANCEL, callback_data="wallet_cancel_update"
                             )
                         ],
                         [
@@ -634,13 +578,7 @@ class WalletHandlers:
                 # Send new message to user instead of replying to deleted message
                 await message.bot.send_message(
                     chat_id=user_id,
-                    text="❌ <b>Invalid Secret Key Format</b>\n\n"
-                    f"✅ API Key: <code>0x***...{api_key[-4:] if len(api_key) > 4 else api_key}</code>\n\n"
-                    "Please enter a valid Hyperliquid secret key:\n"
-                    "• Can start with or without '0x' (we'll add it automatically)\n"
-                    "• Must be at least 40 hex characters long\n"
-                    "• Example: abcdef1234567890... or 0xabcdef1234567890...\n\n"
-                    "Please try again:",
+                    text=UIText.ERROR_INVALID_SECRET_KEY_FORMAT,
                     parse_mode="HTML",
                     reply_markup=cancel_keyboard,
                 )
@@ -658,7 +596,7 @@ class WalletHandlers:
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(
-                            text="✅ CONFIRM UPDATE",
+                            text=UIText.ACTION_CONFIRM,
                             callback_data="wallet_confirm_keys",
                         ),
                         InlineKeyboardButton(
@@ -704,8 +642,7 @@ Click <b>CONFIRM UPDATE</b> to proceed or <b>Cancel</b> to abort:"""
             try:
                 await message.bot.send_message(
                     chat_id=user_id,
-                    text="❌ <b>Error Processing Secret Key</b>\n\n"
-                    "An unexpected error occurred. Please try again later.",
+                    text=UIText.ERROR_PROCESSING_SECRET_KEY,
                     parse_mode="HTML",
                 )
             except Exception as send_error:

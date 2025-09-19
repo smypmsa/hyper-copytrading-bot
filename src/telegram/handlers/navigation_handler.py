@@ -13,6 +13,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from ..core.response_manager import ResponseManager
 from ..core.state_manager import NavigationHelper
 from ..ui.keyboards import KeyboardFactory, MessageFormatter, NavigationButtons
+from ..ui.text_constants import UIText
 
 logger = structlog.get_logger()
 
@@ -115,7 +116,7 @@ Choose an option below:"""
                 [
                     [
                         InlineKeyboardButton(
-                            text="🔐 Register", callback_data="hub_register"
+                            text=UIText.ACTION_REGISTER, callback_data="hub_register"
                         )
                     ],
                     [InlineKeyboardButton(text="Help", callback_data="hub_help")],
@@ -232,7 +233,7 @@ Register your account to begin copy trading."""
 
         except Exception as e:
             logger.error("Show main hub error", user_id=user_id, error=str(e))
-            await callback.answer("❌ Error loading main menu")
+            await callback.answer(UIText.ERROR_LOADING_DATA)
 
     async def handle_hub_navigation(self, callback: CallbackQuery, state: FSMContext) -> None:
         """Handle navigation between hub sections"""
@@ -289,7 +290,7 @@ Register your account to begin copy trading."""
             logger.error(
                 "Hub navigation error", user_id=user_id, action=action, error=str(e)
             )
-            await callback.answer("❌ Navigation error")
+            await callback.answer(UIText.ERROR_PROCESSING_REQUEST)
 
     async def _route_to_wallet(self, callback: CallbackQuery, state: FSMContext) -> None:
         """Route to wallet handlers while preserving navigation context"""
@@ -645,7 +646,7 @@ Learn how to use the copy trading bot effectively.
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
-                        text="🔐 Register", callback_data="hub_register"
+                        text=UIText.ACTION_REGISTER, callback_data="hub_register"
                     )
                 ],
                 [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],

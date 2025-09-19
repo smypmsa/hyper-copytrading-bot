@@ -354,6 +354,218 @@ Current ratio: <code>{current_ratio:.1f}%</code>
 
 Enter new copy ratio (1-100):"""
 
+    # =================== WALLET MANAGEMENT ===================
+    WALLET_HEADER = """💰 <b>Wallet Management</b>
+
+Manage your trading account configuration and API keys.
+
+View balance, update credentials, and test connectivity."""
+
+    WALLET_OVERVIEW = """📋 <b>Wallet Information</b>
+
+<b>Account Details:</b>
+• Telegram ID: <code>{telegram_id}</code>
+• Username: <code>{username}</code>
+• Wallet Address: <code>{wallet_address}</code>
+• Registered: <code>{registration_date}</code>
+• Last Login: <code>{last_login}</code>
+• Status: <code>{status}</code>
+
+<b>API Configuration:</b>
+• API Key: <code>{api_key_status}</code>
+• Secret Key: <code>{secret_key_status}</code>
+• Encryption: <code>{encryption_status}</code>"""
+
+    WALLET_UPDATE_API_KEYS = """🔐 <b>Update API Keys</b>
+
+Replace your current Hyperliquid API credentials.
+
+⚠️ <b>Warning:</b> This will overwrite existing keys.
+
+Choose which key to update:"""
+
+    WALLET_BALANCE_DISPLAY = """💰 <b>Account Balance</b>
+
+💵 <b>Account Value:</b> <code>${account_value}</code>
+🏦 <b>Cross Margin Summary:</b>
+• Equity: <code>${equity}</code>
+• Available: <code>${available}</code>
+• Maintenance Margin: <code>${maintenance_margin}</code>
+
+<i>Last updated: {timestamp}</i>"""
+
+    WALLET_BALANCE_FAILED = """❌ <b>Balance Check Failed</b>
+
+Unable to retrieve account balance from Hyperliquid.
+
+<b>Possible Issues:</b>
+• Invalid API credentials
+• Network connectivity problems
+• Hyperliquid service unavailable
+
+Please check your API keys and try again."""
+
+    WALLET_CONNECTION_SUCCESS = """✅ <b>Connection Successful!</b>
+
+Your API keys are working correctly.
+Connected to Hyperliquid successfully."""
+
+    WALLET_CONNECTION_FAILED = """❌ <b>Connection Failed</b>
+
+Unable to connect to Hyperliquid with current API keys.
+
+<b>Possible Issues:</b>
+• Invalid API key or secret
+• Keys may be expired
+• Network connectivity problems
+
+Please verify your credentials."""
+
+    WALLET_API_KEYS_UPDATED = """✅ <b>API Keys Updated Successfully</b>
+
+Your Hyperliquid API credentials have been updated and encrypted.
+
+Use 'Test Connection' to verify the new keys work correctly."""
+
+    WALLET_API_KEY_STEP = """🔐 <b>Enter New API Key</b>
+
+Please enter your new Hyperliquid API key:
+
+<b>Format:</b> <code>0x1234567890abcdef...</code>
+
+Type your API key:"""
+
+    WALLET_SECRET_KEY_STEP = """🔐 <b>Secret Key Required</b>
+
+✅ API Key: <code>0x***...{api_key_suffix}</code>
+
+Now enter your secret key:
+
+<b>Format:</b> <code>0xabcdef1234567890...</code>
+
+Type your secret key:"""
+
+    WALLET_CONFIRM_UPDATE = """🔐 <b>Confirm API Key Update</b>
+
+<b>New Credentials:</b>
+• API Key: <code>0x***...{api_key_suffix}</code>
+• Secret Key: <code>Provided</code>
+
+⚠️ <b>This will replace your current keys.</b>
+
+Are you sure you want to proceed?"""
+
+    # =================== COPY TRADING DETAILED ===================
+    COPYTRADE_LEADER_ITEM = """👤 <b>{name}</b>
+• Address: <code>{address_masked}</code>
+• Copy Ratio: <code>{ratio:.1f}%</code>
+• Status: <code>{status}</code>
+• Added: <code>{created_date}</code>
+
+"""
+
+    COPYTRADE_CUSTOM_RATIO_PROMPT = """📊 <b>Enter Custom Copy Ratio</b>
+
+Leader: <code>{leader_name}</code>
+
+Enter copy ratio percentage (1-100):
+
+Example: 25 (for 25% of leader's position size)"""
+
+    # =================== COPY CONTROL ===================
+    COPYCONTROL_HEADER = """⚡ <b>Copy Trading Control Room</b>
+
+Manage your copy trading operations in real-time."""
+
+    COPYCONTROL_TOGGLE_START = """▶️ Resume Copy Trading"""
+    COPYCONTROL_TOGGLE_STOP = """⏸️ Pause Copy Trading"""
+
+    # =================== MONITORING ===================
+    MONITOR_HEADER = """📊 <b>Trading Monitor</b>
+
+Real-time overview of your copy trading activity."""
+
+    MONITOR_OPEN_POSITIONS = """📈 <b>Open Positions</b>"""
+
+    MONITOR_ACCESS_DENIED = """❌ Access denied. Admin privileges required."""
+
+    MONITOR_DASHBOARD_FAILED = """❌ Failed to load monitoring dashboard. Please try again."""
+
+    MONITOR_HEALTH_FAILED = """❌ Failed to check system health. Please try again."""
+
+    MONITOR_ALERTS_FAILED = """❌ Failed to load alerts. Please try again."""
+
+    MONITOR_METRICS_FAILED = """❌ Failed to load metrics. Please try again."""
+
+    # =================== ANALYTICS ===================
+    ANALYTICS_HEADER = """📈 <b>Trading Analytics</b>
+
+Detailed performance metrics and trading history."""
+
+    # =================== REGISTRATION REDIRECT ===================
+    REGISTRATION_REDIRECT = """🔐 <b>Registration Required</b>
+
+You need to register first before using this feature.
+
+Create your account to start copy trading."""
+
+    ALREADY_REGISTERED_MESSAGE = """✅ <b>Already Registered</b>
+
+You're already registered and ready to use the bot!"""
+
+    # =================== COMMON ACTIONS ===================
+    ACTION_CANCEL = """❌ Cancel"""
+    ACTION_CONFIRM = """✅ CONFIRM UPDATE"""
+    ACTION_TRY_AGAIN = """🔐 Try Again"""
+    ACTION_REGISTER = """🔐 Register"""
+    ACTION_START_REGISTRATION = """▶️ Start Registration"""
+    ACTION_VIEW_STATUS = """📈 View Status"""
+
+    # =================== COMMON ERRORS ===================
+    ERROR_PROCESSING_REQUEST = """❌ Error processing request"""
+    ERROR_LOADING_DATA = """❌ Unable to load data. Please try again later."""
+    ERROR_CONNECTION_TEST_FAILED = """❌ Connection test failed"""
+    ERROR_UPDATING_KEYS = """❌ Error updating keys"""
+    ERROR_MISSING_KEY_DATA = """❌ Error: Missing key data"""
+    ERROR_FAILED_UPDATE_KEYS = """❌ Failed to update API keys"""
+    ERROR_INVALID_API_KEY_FORMAT = """❌ <b>Invalid API Key Format</b>
+
+API key must be a valid hexadecimal string starting with 0x.
+
+Please try again:"""
+
+    ERROR_INVALID_SECRET_KEY_FORMAT = """❌ <b>Invalid Secret Key Format</b>
+
+Secret key must be a valid hexadecimal string starting with 0x.
+
+Please try again:"""
+
+    ERROR_SECURITY_ERROR = """❌ <b>Security Error</b>
+
+Unable to process your request securely. Please try again later."""
+
+    ERROR_PROCESSING_API_KEY = """❌ <b>Error Processing API Key</b>
+
+Unable to save your API key. Please try again later."""
+
+    ERROR_PROCESSING_SECRET_KEY = """❌ <b>Error Processing Secret Key</b>
+
+Unable to save your secret key. Please try again later."""
+
+    # =================== SUCCESS MESSAGES ===================
+    SUCCESS_BALANCE_REFRESHED = """✅ Balance refreshed (no changes)"""
+    SUCCESS_API_KEYS_UPDATED = """✅ API keys updated successfully!"""
+    SUCCESS_CONNECTION_TEST = """✅ Connection test successful"""
+    SUCCESS_LEADER_ACTIVATED = """✅ Leader activated"""
+    SUCCESS_LEADER_DEACTIVATED = """✅ Leader deactivated"""
+    SUCCESS_LEADER_REMOVED = """✅ Leader removed successfully"""
+    SUCCESS_LEADER_ADDED = """✅ Leader added successfully!"""
+
+    # =================== GENERIC NOTIFICATIONS ===================
+    NOTIFICATION_UNKNOWN_ACTION = """❌ Unknown action"""
+    NOTIFICATION_REQUEST_FAILED = """❌ Failed to process request"""
+    NOTIFICATION_REFRESHED = """⚡ Refreshed"""
+
     # =================== BREADCRUMBS ===================
     BREADCRUMB_MAIN = "Main Menu"
     BREADCRUMB_WALLET = "Wallet"

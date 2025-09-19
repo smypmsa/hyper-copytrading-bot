@@ -19,6 +19,7 @@ from aiogram.types import (
 from ..core.error_handler import ErrorCategory, ErrorSeverity, error_handler
 from ..ui.keyboards import ButtonStyle, KeyboardFactory, NavigationButtons
 from ..ui.states import LeaderSetupStates
+from ..ui.text_constants import UIText
 
 logger = structlog.get_logger()
 
@@ -98,7 +99,7 @@ class CopytradeHandlers:
                 buttons = [
                     [
                         InlineKeyboardButton(
-                            text="❌ Cancel", callback_data="copytrade_back"
+                            text=UIText.ACTION_CANCEL, callback_data="copytrade_back"
                         )
                     ],
                 ]
@@ -252,7 +253,7 @@ class CopytradeHandlers:
                         callback.message, user_id, selected_sub
                     )
                 else:
-                    await callback.answer("❌ Leader not found")
+                    await callback.answer(UIText.ERROR_LOADING_DATA)
 
             elif action.startswith("toggle_"):
                 # Handle leader pause/resume
@@ -395,7 +396,7 @@ Select an action:"""
                     inline_keyboard=[
                         [
                             InlineKeyboardButton(
-                                text="❌ Cancel", callback_data="copytrade_back"
+                                text=UIText.ACTION_CANCEL, callback_data="copytrade_back"
                             )
                         ],
                     ]
@@ -419,7 +420,7 @@ Select an action:"""
                         inline_keyboard=[
                             [
                                 InlineKeyboardButton(
-                                    text="❌ Cancel", callback_data="copytrade_back"
+                                    text=UIText.ACTION_CANCEL, callback_data="copytrade_back"
                                 )
                             ],
                         ]
@@ -650,7 +651,7 @@ Select an action:"""
                     break
 
             if not selected_sub:
-                await callback.answer("❌ Leader not found")
+                await callback.answer(UIText.ERROR_LOADING_DATA)
                 return
 
             # Toggle status
@@ -697,7 +698,7 @@ Select an action:"""
                     break
 
             if not selected_sub:
-                await callback.answer("❌ Leader not found")
+                await callback.answer(UIText.ERROR_LOADING_DATA)
                 return
 
             # Store leader info in state for ratio update
@@ -720,7 +721,7 @@ Select an action:"""
                     inline_keyboard=[
                         [
                             InlineKeyboardButton(
-                                text="❌ Cancel", callback_data="copytrade_manage"
+                                text=UIText.ACTION_CANCEL, callback_data="copytrade_manage"
                             )
                         ]
                     ]
@@ -746,7 +747,7 @@ Select an action:"""
                     break
 
             if not selected_sub:
-                await callback.answer("❌ Leader not found")
+                await callback.answer(UIText.ERROR_LOADING_DATA)
                 return
 
             leader_name = selected_sub.get("leader_name", "Unknown")
@@ -761,7 +762,7 @@ Select an action:"""
                             callback_data=f"copytrade_confirm_remove_{leader_prefix}",
                         ),
                         InlineKeyboardButton(
-                            text="❌ Cancel",
+                            text=UIText.ACTION_CANCEL,
                             callback_data=f"copytrade_leader_{leader_prefix}",
                         ),
                     ]
@@ -858,7 +859,7 @@ Select an action:"""
                     break
 
             if not selected_sub:
-                await callback.answer("❌ Leader not found")
+                await callback.answer(UIText.ERROR_LOADING_DATA)
                 return
 
             leader_name = selected_sub.get("leader_name", "Unknown")
@@ -885,7 +886,7 @@ Select an action:"""
                         ]
                     ),
                 )
-                await callback.answer("✅ Leader removed successfully")
+                await callback.answer(UIText.SUCCESS_LEADER_REMOVED)
             else:
                 await callback.answer("❌ Failed to remove leader")
                 # Return to leader management
@@ -983,7 +984,7 @@ Select an action:"""
                     parse_mode="HTML",
                     reply_markup=keyboard,
                 )
-                await callback.answer("✅ Leader added successfully!")
+                await callback.answer(UIText.SUCCESS_LEADER_ADDED)
             else:
                 await callback.message.edit_text(
                     "❌ <b>Failed to Add Leader</b>\n\n"
@@ -1007,7 +1008,7 @@ Select an action:"""
                         ]
                     ),
                 )
-                await callback.answer("❌ Failed to add leader")
+                await callback.answer(UIText.ERROR_FAILED_UPDATE_KEYS)
 
         except ValueError as e:
             logger.error(

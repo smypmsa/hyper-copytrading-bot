@@ -15,6 +15,7 @@ from ...database.manager import DatabaseManager
 from ...monitoring.dashboard_manager import DashboardManager
 from ...utils.logging import get_logger
 from ..ui.keyboards import ButtonStyle
+from ..ui.text_constants import UIText
 
 logger = get_logger(__name__)
 
