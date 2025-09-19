@@ -1701,6 +1701,216 @@ class DatabaseManager:
                 'error': str(e)
             }
 
+    # Notification system methods
+    async def get_user_notification_preferences(self, telegram_id: int) -> Optional[Dict[str, Any]]:
+        """Get user notification preferences."""
+        try:
+            query = """
+                SELECT notification_preferences FROM users
+                WHERE telegram_id = ?
+            """
+            result = await self.execute_query(query, (telegram_id,))
+
+            if result:
+                prefs_json = result[0][0]
+                if prefs_json:
+                    import json
+                    return json.loads(prefs_json)
+
+            return None
+
+        except Exception as e:
+            logger.error("Failed to get user notification preferences",
+                        telegram_id=telegram_id, error=str(e))
+            return None
+
+    async def update_user_notification_preferences(self, telegram_id: int, preferences: Dict[str, Any]) -> bool:
+        """Update user notification preferences."""
+        try:
+            import json
+            prefs_json = json.dumps(preferences)
+
+            query = """
+                UPDATE users
+                SET notification_preferences = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE telegram_id = ?
+            """
+
+            await self.execute_query(query, (prefs_json, telegram_id))
+            return True
+
+        except Exception as e:
+            logger.error("Failed to update user notification preferences",
+                        telegram_id=telegram_id, error=str(e))
+            return False
+
+    async def store_notification(
+        self,
+        notification_id: str,
+        user_id: int,
+        notification_type: str,
+        title: str,
+        message: str,
+        priority: str,
+        channels: List[str],
+        metadata: Dict[str, Any],
+        created_at: datetime,
+        sent_at: Optional[datetime] = None
+    ) -> bool:
+        """Store notification in database."""
+        try:
+            import json
+
+            query = """
+                INSERT INTO notifications (
+                    notification_id, user_id, notification_type, title, message,
+                    priority, channels, metadata, created_at, sent_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """
+
+            await self.execute_query(query, (
+                notification_id,
+                user_id,
+                notification_type,
+                title,
+                message,
+                priority,
+                json.dumps(channels),
+                json.dumps(metadata),
+                created_at.isoformat(),
+                sent_at.isoformat() if sent_at else None
+            ))
+
+            return True
+
+        except Exception as e:
+            logger.error("Failed to store notification",
+                        notification_id=notification_id, error=str(e))
+            return False
+
+    async def store_in_app_notification(
+        self,
+        user_id: int,
+        notification_type: str,
+        title: str,
+        message: str,
+        priority: str,
+        metadata: Dict[str, Any],
+        created_at: datetime
+    ) -> bool:
+        """Store in-app notification."""
+        try:
+            import json
+
+            query = """
+                INSERT INTO in_app_notifications (
+                    user_id, notification_type, title, message, priority,
+                    metadata, created_at, is_read
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """
+
+            await self.execute_query(query, (
+                user_id,
+                notification_type,
+                title,
+                message,
+                priority,
+                json.dumps(metadata),
+                created_at.isoformat(),
+                False
+            ))
+
+            return True
+
+        except Exception as e:
+            logger.error("Failed to store in-app notification",
+                        user_id=user_id, error=str(e))
+            return False
+
+    async def get_user_notifications(
+        self,
+        user_id: int,
+        unread_only: bool = False,
+        limit: int = 50,
+        offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """Get user notifications."""
+        try:
+            where_clause = "WHERE user_id = ?"
+            params = [user_id]
+
+            if unread_only:
+                where_clause += " AND is_read = ?"
+                params.append(False)
+
+            query = f"""
+                SELECT notification_id, notification_type, title, message, priority,
+                       metadata, created_at, is_read, read_at
+                FROM in_app_notifications
+                {where_clause}
+                ORDER BY created_at DESC
+                LIMIT ? OFFSET ?
+            """
+
+            params.extend([limit, offset])
+
+            results = await self.execute_query(query, params)
+
+            notifications = []
+            for row in results:
+                import json
+                notifications.append({
+                    'notification_id': row[0],
+                    'notification_type': row[1],
+                    'title': row[2],
+                    'message': row[3],
+                    'priority': row[4],
+                    'metadata': json.loads(row[5]) if row[5] else {},
+                    'created_at': row[6],
+                    'is_read': row[7],
+                    'read_at': row[8]
+                })
+
+            return notifications
+
+        except Exception as e:
+            logger.error("Failed to get user notifications",
+                        user_id=user_id, error=str(e))
+            return []
+
+    async def mark_notification_read(self, notification_id: str, user_id: int, read_at: datetime) -> bool:
+        """Mark notification as read."""
+        try:
+            query = """
+                UPDATE in_app_notifications
+                SET is_read = ?, read_at = ?
+                WHERE notification_id = ? AND user_id = ?
+            """
+
+            await self.execute_query(query, (True, read_at.isoformat(), notification_id, user_id))
+            return True
+
+        except Exception as e:
+            logger.error("Failed to mark notification as read",
+                        notification_id=notification_id, user_id=user_id, error=str(e))
+            return False
+
+    async def get_user_email(self, user_id: int) -> Optional[str]:
+        """Get user email address."""
+        try:
+            query = "SELECT email FROM users WHERE telegram_id = ?"
+            result = await self.execute_query(query, (user_id,))
+
+            if result and result[0][0]:
+                return result[0][0]
+
+            return None
+
+        except Exception as e:
+            logger.error("Failed to get user email", user_id=user_id, error=str(e))
+            return None
+
     async def close(self):
         """Close database connection"""
         try:

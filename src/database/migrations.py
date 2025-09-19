@@ -369,6 +369,96 @@ class AddPerformanceIndexesMigration(Migration):
                 pass
 
 
+class AddNotificationTablesMigration(Migration):
+    """Add notification tables for comprehensive notification system"""
+
+    def __init__(self):
+        super().__init__(
+            "008_add_notification_tables",
+            "Add notification and in-app notification tables for notification system",
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Create notification tables"""
+        # Main notifications table for all notification history
+        await connection.execute("""
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notification_id VARCHAR(100) UNIQUE NOT NULL,
+                user_id BIGINT NOT NULL,
+                notification_type VARCHAR(50) NOT NULL,
+                title VARCHAR(200) NOT NULL,
+                message TEXT NOT NULL,
+                priority VARCHAR(20) NOT NULL,
+                channels TEXT NOT NULL,
+                metadata TEXT,
+                created_at TIMESTAMP NOT NULL,
+                sent_at TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(telegram_id)
+            )
+        """)
+
+        # In-app notifications table for UI display
+        await connection.execute("""
+            CREATE TABLE IF NOT EXISTS in_app_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                notification_id VARCHAR(100),
+                user_id BIGINT NOT NULL,
+                notification_type VARCHAR(50) NOT NULL,
+                title VARCHAR(200) NOT NULL,
+                message TEXT NOT NULL,
+                priority VARCHAR(20) NOT NULL,
+                metadata TEXT,
+                created_at TIMESTAMP NOT NULL,
+                is_read BOOLEAN DEFAULT FALSE,
+                read_at TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(telegram_id)
+            )
+        """)
+
+        # Add notification_preferences column to users table
+        try:
+            await connection.execute("""
+                ALTER TABLE users ADD COLUMN notification_preferences TEXT
+            """)
+        except Exception:
+            # Column might already exist
+            pass
+
+        # Add email column to users table for email notifications
+        try:
+            await connection.execute("""
+                ALTER TABLE users ADD COLUMN email VARCHAR(255)
+            """)
+        except Exception:
+            # Column might already exist
+            pass
+
+        # Create indexes for notifications
+        indexes = [
+            "CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id)",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_notifications_type ON notifications(notification_type)",
+            "CREATE INDEX IF NOT EXISTS idx_in_app_notifications_user_id ON in_app_notifications(user_id)",
+            "CREATE INDEX IF NOT EXISTS idx_in_app_notifications_unread ON in_app_notifications(user_id, is_read)",
+            "CREATE INDEX IF NOT EXISTS idx_in_app_notifications_user_created ON in_app_notifications(user_id, created_at)",
+        ]
+
+        for index_sql in indexes:
+            try:
+                await connection.execute(index_sql)
+            except Exception as e:
+                logger.warning(f"Notification index creation failed: {str(e)}")
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Drop notification tables"""
+        await connection.execute("DROP TABLE IF EXISTS in_app_notifications")
+        await connection.execute("DROP TABLE IF EXISTS notifications")
+
+        # Note: We don't drop the added columns from users table in down migration
+        # to avoid data loss
+
+
 # Migration registry
 def get_all_migrations() -> List[Migration]:
     """Get all available migrations"""
@@ -380,6 +470,7 @@ def get_all_migrations() -> List[Migration]:
         AddTakeProfitStopLossMigration(),
         AddGlobalTradingPauseMigration(),
         AddPerformanceIndexesMigration(),
+        AddNotificationTablesMigration(),
     ]
 
 
