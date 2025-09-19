@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock
 from aiogram.types import Message, User, Chat
 from aiogram.fsm.context import FSMContext
 
-from src.telegram.basic_handlers import BasicHandlers
-from src.telegram.states import RegistrationStates
+from src.telegram.handlers.basic_handlers import BasicHandlers
+from src.telegram.ui.states import RegistrationStates
 
 
 @pytest.fixture

@@ -27,7 +27,9 @@ class TelegramBot:
 
         # Validate token format
         if not token or ":" not in token or len(token.split(":")) != 2:
-            raise ValueError("Invalid Telegram bot token format. Expected format: 'bot_id:token'")
+            raise ValueError(
+                "Invalid Telegram bot token format. Expected format: 'bot_id:token'"
+            )
 
         try:
             self.bot = Bot(token=token)
@@ -75,7 +77,9 @@ class TelegramBot:
     ) -> bool:
         """Send notification to user"""
         if not self.bot:
-            logger.error("Cannot send notification - bot not initialized", user_id=user_id)
+            logger.error(
+                "Cannot send notification - bot not initialized", user_id=user_id
+            )
             return False
 
         try:
@@ -95,7 +99,8 @@ class TelegramBot:
         """Broadcast message to multiple users"""
         if not self.bot:
             logger.error(
-                "Cannot broadcast message - bot not initialized", user_count=len(user_ids)
+                "Cannot broadcast message - bot not initialized",
+                user_count=len(user_ids),
             )
             return 0
 

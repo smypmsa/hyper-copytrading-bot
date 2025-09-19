@@ -3,14 +3,14 @@ Main handlers module that combines all Telegram bot handlers
 """
 
 from aiogram import Router
-from .basic_handlers import BasicHandlers
-from .settings_handlers import SettingsHandlers
-from .wallet_handlers import WalletHandlers
-from .copytrade_handlers import CopytradeHandlers
-from .copy_control_handlers import CopyControlHandlers
-from .navigation_handler import NavigationHandler
-from .analytics_handlers import AnalyticsHandlers
-from .monitoring_handlers import MonitoringHandlers
+from .handlers.basic_handlers import BasicHandlers
+from .handlers.settings_handlers import SettingsHandlers
+from .handlers.wallet_handlers import WalletHandlers
+from .handlers.copytrade_handlers import CopytradeHandlers
+from .handlers.copy_control_handlers import CopyControlHandlers
+from .handlers.navigation_handler import NavigationHandler
+from .handlers.analytics_handlers import AnalyticsHandlers
+from .handlers.monitoring_handlers import MonitoringHandlers
 
 
 class MainHandlers:
@@ -21,7 +21,9 @@ class MainHandlers:
         self.router = Router()
 
         # Initialize all handler modules
-        self.navigation_handler = NavigationHandler(database_manager)  # Navigation must be first
+        self.navigation_handler = NavigationHandler(
+            database_manager
+        )  # Navigation must be first
         self.basic_handlers = BasicHandlers(database_manager)
         self.settings_handlers = SettingsHandlers(database_manager)
         self.wallet_handlers = WalletHandlers(database_manager)

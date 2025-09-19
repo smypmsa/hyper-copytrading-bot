@@ -459,6 +459,111 @@ class AddNotificationTablesMigration(Migration):
         # to avoid data loss
 
 
+class AddTakeProfitStopLossMigration(Migration):
+    """Add take_profit and stop_loss columns for user settings"""
+
+    def __init__(self):
+        super().__init__(
+            "005_add_take_profit_stop_loss",
+            "Add take_profit and stop_loss columns to user_settings table"
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Create user_settings table with take_profit and stop_loss"""
+        await connection.execute("""
+            CREATE TABLE IF NOT EXISTS user_settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id BIGINT NOT NULL UNIQUE,
+                max_position_size DECIMAL(20,8) DEFAULT 1000,
+                max_daily_loss DECIMAL(20,8) DEFAULT 100,
+                max_leverage INTEGER DEFAULT 5,
+                risk_level VARCHAR(20) DEFAULT 'medium',
+                notifications_enabled BOOLEAN DEFAULT TRUE,
+                take_profit DECIMAL(5,4) DEFAULT 0.05,
+                stop_loss DECIMAL(5,4) DEFAULT 0.02,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (telegram_id) REFERENCES users(telegram_id)
+            )
+        """)
+
+        # Insert default settings for existing users
+        await connection.execute("""
+            INSERT OR IGNORE INTO user_settings
+            (telegram_id, max_position_size, max_daily_loss, max_leverage, risk_level, notifications_enabled, take_profit, stop_loss)
+            SELECT telegram_id, 1000, 100, 5, 'medium', TRUE, 0.05, 0.02
+            FROM users
+        """)
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Drop user_settings table"""
+        await connection.execute("DROP TABLE IF EXISTS user_settings")
+
+
+class AddGlobalTradingPauseMigration(Migration):
+    """Add global_trading_paused column to user_settings"""
+
+    def __init__(self):
+        super().__init__(
+            "006_add_global_trading_pause",
+            "Add global_trading_paused column for global pause functionality"
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Add global_trading_paused column"""
+        try:
+            await connection.execute(
+                "ALTER TABLE user_settings ADD COLUMN global_trading_paused BOOLEAN DEFAULT FALSE"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Remove global_trading_paused column (not supported in SQLite)"""
+        pass
+
+
+class AddPerformanceIndexesMigration(Migration):
+    """Add performance indexes for faster queries"""
+
+    def __init__(self):
+        super().__init__(
+            "007_add_performance_indexes",
+            "Add indexes for improved query performance"
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Create performance indexes"""
+        indexes = [
+            "CREATE INDEX IF NOT EXISTS idx_user_settings_telegram_id ON user_settings(telegram_id)",
+            "CREATE INDEX IF NOT EXISTS idx_trades_telegram_id_created ON trades(telegram_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_orders_telegram_id_created ON orders(telegram_id, created_at)",
+            "CREATE INDEX IF NOT EXISTS idx_positions_telegram_id_symbol ON positions(telegram_id, symbol)",
+        ]
+
+        for index_sql in indexes:
+            try:
+                await connection.execute(index_sql)
+            except Exception as e:
+                logger.warning(f"Index creation failed: {str(e)}")
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Drop performance indexes"""
+        indexes = [
+            "DROP INDEX IF EXISTS idx_user_settings_telegram_id",
+            "DROP INDEX IF EXISTS idx_trades_telegram_id_created",
+            "DROP INDEX IF EXISTS idx_orders_telegram_id_created",
+            "DROP INDEX IF EXISTS idx_positions_telegram_id_symbol",
+        ]
+
+        for index_sql in indexes:
+            try:
+                await connection.execute(index_sql)
+            except Exception:
+                pass
+
+
 class AddAdminUserSupportMigration(Migration):
     """Add admin user support for monitoring access"""
 

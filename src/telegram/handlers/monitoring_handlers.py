@@ -2,17 +2,19 @@
 Telegram handlers for production monitoring dashboard
 """
 
-import asyncio
-from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any
 from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+)
 from aiogram.filters import Command
-import structlog
 
-from ..database.manager import DatabaseManager
-from ..monitoring.dashboard_manager import DashboardManager
-from ..utils.logging import get_logger
+from ...database.manager import DatabaseManager
+from ...monitoring.dashboard_manager import DashboardManager
+from ...utils.logging import get_logger
+from ..ui.keyboards import ButtonStyle
 
 logger = get_logger(__name__)
 
@@ -35,9 +37,15 @@ class MonitoringHandlers:
         self.router.message(Command("metrics"))(self.handle_metrics_command)
 
         # Monitoring callback handlers
-        self.router.callback_query(F.data.startswith("monitor_"))(self.handle_monitor_callback)
-        self.router.callback_query(F.data.startswith("dashboard_"))(self.handle_dashboard_callback)
-        self.router.callback_query(F.data.startswith("alerts_"))(self.handle_alerts_callback)
+        self.router.callback_query(F.data.startswith("monitor_"))(
+            self.handle_monitor_callback
+        )
+        self.router.callback_query(F.data.startswith("dashboard_"))(
+            self.handle_dashboard_callback
+        )
+        self.router.callback_query(F.data.startswith("alerts_"))(
+            self.handle_alerts_callback
+        )
 
     def get_router(self) -> Router:
         """Get the router with all monitoring handlers"""
@@ -56,7 +64,9 @@ class MonitoringHandlers:
             alert_status = await self.dashboard_manager.get_alert_status()
 
             # Format overview message
-            overview_msg = await self._format_dashboard_overview(dashboard_data, alert_status)
+            overview_msg = await self._format_dashboard_overview(
+                dashboard_data, alert_status
+            )
 
             # Create monitoring keyboard
             keyboard = self._create_monitor_keyboard()
@@ -64,8 +74,14 @@ class MonitoringHandlers:
             await message.answer(overview_msg, reply_markup=keyboard, parse_mode="HTML")
 
         except Exception as e:
-            logger.error("Failed to handle monitor command", error=str(e), user_id=message.from_user.id)
-            await message.answer("❌ Failed to load monitoring dashboard. Please try again.")
+            logger.error(
+                "Failed to handle monitor command",
+                error=str(e),
+                user_id=message.from_user.id,
+            )
+            await message.answer(
+                "❌ Failed to load monitoring dashboard. Please try again."
+            )
 
     async def handle_health_command(self, message: Message):
         """Handle /health command - system health check"""
@@ -82,7 +98,11 @@ class MonitoringHandlers:
             await message.answer(health_msg, parse_mode="HTML")
 
         except Exception as e:
-            logger.error("Failed to handle health command", error=str(e), user_id=message.from_user.id)
+            logger.error(
+                "Failed to handle health command",
+                error=str(e),
+                user_id=message.from_user.id,
+            )
             await message.answer("❌ Failed to check system health. Please try again.")
 
     async def handle_alerts_command(self, message: Message):
@@ -103,7 +123,11 @@ class MonitoringHandlers:
             await message.answer(alerts_msg, reply_markup=keyboard, parse_mode="HTML")
 
         except Exception as e:
-            logger.error("Failed to handle alerts command", error=str(e), user_id=message.from_user.id)
+            logger.error(
+                "Failed to handle alerts command",
+                error=str(e),
+                user_id=message.from_user.id,
+            )
             await message.answer("❌ Failed to load alerts. Please try again.")
 
     async def handle_metrics_command(self, message: Message):
@@ -124,7 +148,11 @@ class MonitoringHandlers:
             await message.answer(metrics_msg, reply_markup=keyboard, parse_mode="HTML")
 
         except Exception as e:
-            logger.error("Failed to handle metrics command", error=str(e), user_id=message.from_user.id)
+            logger.error(
+                "Failed to handle metrics command",
+                error=str(e),
+                user_id=message.from_user.id,
+            )
             await message.answer("❌ Failed to load metrics. Please try again.")
 
     async def handle_monitor_callback(self, callback_query: CallbackQuery):
@@ -149,7 +177,11 @@ class MonitoringHandlers:
                 await callback_query.answer("❌ Unknown action", show_alert=True)
 
         except Exception as e:
-            logger.error("Failed to handle monitor callback", error=str(e), callback_data=callback_query.data)
+            logger.error(
+                "Failed to handle monitor callback",
+                error=str(e),
+                callback_data=callback_query.data,
+            )
             await callback_query.answer("❌ Failed to process request", show_alert=True)
 
     async def handle_dashboard_callback(self, callback_query: CallbackQuery):
@@ -167,7 +199,11 @@ class MonitoringHandlers:
                 await callback_query.answer("❌ Unknown action", show_alert=True)
 
         except Exception as e:
-            logger.error("Failed to handle dashboard callback", error=str(e), callback_data=callback_query.data)
+            logger.error(
+                "Failed to handle dashboard callback",
+                error=str(e),
+                callback_data=callback_query.data,
+            )
             await callback_query.answer("❌ Failed to process request", show_alert=True)
 
     async def handle_alerts_callback(self, callback_query: CallbackQuery):
@@ -186,22 +222,34 @@ class MonitoringHandlers:
                 await callback_query.answer("❌ Unknown action", show_alert=True)
 
         except Exception as e:
-            logger.error("Failed to handle alerts callback", error=str(e), callback_data=callback_query.data)
+            logger.error(
+                "Failed to handle alerts callback",
+                error=str(e),
+                callback_data=callback_query.data,
+            )
             await callback_query.answer("❌ Failed to process request", show_alert=True)
 
     async def _format_dashboard_overview(self, dashboard_data, alert_status) -> str:
         """Format dashboard overview message"""
         status_emoji = {
-            "healthy": "🟢",
-            "warning": "🟡",
-            "critical": "🔴",
-            "unknown": "⚪"
+            "healthy": ButtonStyle.STATUS_ACTIVE.value,
+            "warning": ButtonStyle.STATUS_PAUSED.value,
+            "critical": ButtonStyle.STATUS_INACTIVE.value,
+            "unknown": ButtonStyle.SECONDARY.value,
         }
 
-        system_status = dashboard_data.system_health.get("database", {}).get("status", "unknown")
-        trading_success = dashboard_data.trading_performance.get("order_execution", {}).get("success_rate", 0.0)
-        error_rate = dashboard_data.error_rates.get("overall", {}).get("error_rate", 0.0)
-        active_users = dashboard_data.user_engagement.get("active_users", {}).get("total_active", 0)
+        system_status = dashboard_data.system_health.get("database", {}).get(
+            "status", "unknown"
+        )
+        trading_success = dashboard_data.trading_performance.get(
+            "order_execution", {}
+        ).get("success_rate", 0.0)
+        error_rate = dashboard_data.error_rates.get("overall", {}).get(
+            "error_rate", 0.0
+        )
+        active_users = dashboard_data.user_engagement.get("active_users", {}).get(
+            "total_active", 0
+        )
 
         msg = f"""
 🔍 <b>Production Monitoring Dashboard</b>
@@ -264,11 +312,7 @@ Select a category below for detailed metrics:
         if alert_status["alert_count"] == 0:
             return "✅ <b>No Active Alerts</b>\n\nAll systems are operating normally."
 
-        status_emoji = {
-            "critical": "🔴",
-            "warning": "🟡",
-            "info": "🔵"
-        }
+        status_emoji = {"critical": "🔴", "warning": "🟡", "info": "🔵"}
 
         msg = f"""
 🚨 <b>Active Alerts ({alert_status["alert_count"]})</b>
@@ -325,49 +369,81 @@ Select a category below for detailed metrics:
 
     def _create_monitor_keyboard(self) -> InlineKeyboardMarkup:
         """Create monitoring dashboard keyboard"""
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [
-                InlineKeyboardButton(text="🖥️ System", callback_data="monitor_system"),
-                InlineKeyboardButton(text="📈 Trading", callback_data="monitor_trading")
-            ],
-            [
-                InlineKeyboardButton(text="❗ Errors", callback_data="monitor_errors"),
-                InlineKeyboardButton(text="👥 Users", callback_data="monitor_users")
-            ],
-            [
-                InlineKeyboardButton(text="💰 Financial", callback_data="monitor_financial"),
-                InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_refresh")
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="🖥️ System", callback_data="monitor_system"
+                    ),
+                    InlineKeyboardButton(
+                        text="📈 Trading", callback_data="monitor_trading"
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="❗ Errors", callback_data="monitor_errors"
+                    ),
+                    InlineKeyboardButton(
+                        text="👥 Users", callback_data="monitor_users"
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="💰 Financial", callback_data="monitor_financial"
+                    ),
+                    InlineKeyboardButton(
+                        text="🔄 Refresh", callback_data="monitor_refresh"
+                    ),
+                ],
             ]
-        ])
+        )
         return keyboard
 
     def _create_alerts_keyboard(self) -> InlineKeyboardMarkup:
         """Create alerts management keyboard"""
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [
-                InlineKeyboardButton(text="✅ Acknowledge", callback_data="alerts_acknowledge"),
-                InlineKeyboardButton(text="📋 Details", callback_data="alerts_details")
-            ],
-            [
-                InlineKeyboardButton(text="🔄 Refresh", callback_data="alerts_refresh"),
-                InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="✅ Acknowledge", callback_data="alerts_acknowledge"
+                    ),
+                    InlineKeyboardButton(
+                        text="📋 Details", callback_data="alerts_details"
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔄 Refresh", callback_data="alerts_refresh"
+                    ),
+                    InlineKeyboardButton(text="← Back", callback_data="dashboard_back"),
+                ],
             ]
-        ])
+        )
         return keyboard
 
     def _create_metrics_keyboard(self) -> InlineKeyboardMarkup:
         """Create metrics keyboard"""
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [
-                InlineKeyboardButton(text="1h", callback_data="dashboard_timerange_1h"),
-                InlineKeyboardButton(text="24h", callback_data="dashboard_timerange_24h"),
-                InlineKeyboardButton(text="7d", callback_data="dashboard_timerange_7d")
-            ],
-            [
-                InlineKeyboardButton(text="🔄 Refresh", callback_data="monitor_refresh"),
-                InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="1h", callback_data="dashboard_timerange_1h"
+                    ),
+                    InlineKeyboardButton(
+                        text="24h", callback_data="dashboard_timerange_24h"
+                    ),
+                    InlineKeyboardButton(
+                        text="7d", callback_data="dashboard_timerange_7d"
+                    ),
+                ],
+                [
+                    InlineKeyboardButton(
+                        text="🔄 Refresh", callback_data="monitor_refresh"
+                    ),
+                    InlineKeyboardButton(text="← Back", callback_data="dashboard_back"),
+                ],
             ]
-        ])
+        )
         return keyboard
 
     async def _handle_refresh_dashboard(self, callback_query: CallbackQuery):
@@ -379,10 +455,14 @@ Select a category below for detailed metrics:
         alert_status = await self.dashboard_manager.get_alert_status()
 
         # Update message
-        overview_msg = await self._format_dashboard_overview(dashboard_data, alert_status)
+        overview_msg = await self._format_dashboard_overview(
+            dashboard_data, alert_status
+        )
         keyboard = self._create_monitor_keyboard()
 
-        await callback_query.message.edit_text(overview_msg, reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            overview_msg, reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_system_details(self, callback_query: CallbackQuery):
         """Handle system details view"""
@@ -391,11 +471,15 @@ Select a category below for detailed metrics:
         dashboard_data = await self.dashboard_manager.get_dashboard_data("1h")
         health_msg = await self._format_health_status(dashboard_data.system_health)
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")]
-        ])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="← Back", callback_data="dashboard_back")]
+            ]
+        )
 
-        await callback_query.message.edit_text(health_msg, reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            health_msg, reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_trading_details(self, callback_query: CallbackQuery):
         """Handle trading details view"""
@@ -431,11 +515,15 @@ Select a category below for detailed metrics:
 • Copy Latency: {trading.get("copy_trading", {}).get("copy_latency_ms", 0):.1f}ms
         """
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")]
-        ])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="← Back", callback_data="dashboard_back")]
+            ]
+        )
 
-        await callback_query.message.edit_text(msg.strip(), reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            msg.strip(), reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_error_details(self, callback_query: CallbackQuery):
         """Handle error details view"""
@@ -471,11 +559,15 @@ Select a category below for detailed metrics:
 • Timeout Errors: {errors.get("system_errors", {}).get("timeout_errors", 0):,}
         """
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")]
-        ])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="← Back", callback_data="dashboard_back")]
+            ]
+        )
 
-        await callback_query.message.edit_text(msg.strip(), reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            msg.strip(), reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_user_details(self, callback_query: CallbackQuery):
         """Handle user details view"""
@@ -511,11 +603,15 @@ Select a category below for detailed metrics:
 • Retention Rate: {users.get("trading_activity", {}).get("user_retention_rate", 0.0):.1%}
         """
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")]
-        ])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="← Back", callback_data="dashboard_back")]
+            ]
+        )
 
-        await callback_query.message.edit_text(msg.strip(), reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            msg.strip(), reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_financial_details(self, callback_query: CallbackQuery):
         """Handle financial details view"""
@@ -552,13 +648,19 @@ Select a category below for detailed metrics:
 • Margin Utilization: {financial.get("portfolio_metrics", {}).get("margin_utilization", 0.0):.1%}
         """
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")]
-        ])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="← Back", callback_data="dashboard_back")]
+            ]
+        )
 
-        await callback_query.message.edit_text(msg.strip(), reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            msg.strip(), reply_markup=keyboard, parse_mode="HTML"
+        )
 
-    async def _handle_timerange_change(self, callback_query: CallbackQuery, time_range: str):
+    async def _handle_timerange_change(
+        self, callback_query: CallbackQuery, time_range: str
+    ):
         """Handle time range change"""
         await callback_query.answer(f"Switching to {time_range} view...")
 
@@ -566,7 +668,9 @@ Select a category below for detailed metrics:
         metrics_msg = await self._format_metrics_overview(dashboard_data)
         keyboard = self._create_metrics_keyboard()
 
-        await callback_query.message.edit_text(metrics_msg, reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            metrics_msg, reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_back_to_overview(self, callback_query: CallbackQuery):
         """Handle back to overview"""
@@ -574,10 +678,14 @@ Select a category below for detailed metrics:
 
         dashboard_data = await self.dashboard_manager.get_dashboard_data("1h")
         alert_status = await self.dashboard_manager.get_alert_status()
-        overview_msg = await self._format_dashboard_overview(dashboard_data, alert_status)
+        overview_msg = await self._format_dashboard_overview(
+            dashboard_data, alert_status
+        )
         keyboard = self._create_monitor_keyboard()
 
-        await callback_query.message.edit_text(overview_msg, reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            overview_msg, reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_acknowledge_alerts(self, callback_query: CallbackQuery):
         """Handle acknowledge alerts"""
@@ -613,11 +721,15 @@ Select a category below for detailed metrics:
 • Threshold: {alert.get("threshold", "N/A")}
                 """
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔙 Back", callback_data="dashboard_back")]
-        ])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="← Back", callback_data="dashboard_back")]
+            ]
+        )
 
-        await callback_query.message.edit_text(msg.strip(), reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            msg.strip(), reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _handle_refresh_alerts(self, callback_query: CallbackQuery):
         """Handle refresh alerts"""
@@ -627,12 +739,14 @@ Select a category below for detailed metrics:
         alerts_msg = await self._format_alerts_status(alert_status)
         keyboard = self._create_alerts_keyboard()
 
-        await callback_query.message.edit_text(alerts_msg, reply_markup=keyboard, parse_mode="HTML")
+        await callback_query.message.edit_text(
+            alerts_msg, reply_markup=keyboard, parse_mode="HTML"
+        )
 
     async def _is_admin_user(self, user_id: int) -> bool:
         """Check if user has admin privileges"""
         try:
             user = await self.db.get_user_by_telegram_id(user_id)
-            return user and user.get("is_admin", False)
+            return bool(user and user.get("is_admin", False))
         except Exception:
             return False

@@ -6,7 +6,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock
 from aiogram.types import Message, User
 
-from src.telegram.copy_control_handlers import CopyControlHandlers
+from src.telegram.handlers.copy_control_handlers import CopyControlHandlers
 
 
 @pytest.fixture
