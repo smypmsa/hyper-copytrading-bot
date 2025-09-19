@@ -5,11 +5,13 @@ This module provides standardized UI components to eliminate duplication
 and ensure consistent user experience across all bot features.
 """
 
-from typing import Dict, Any, List, Union, Optional
 from datetime import datetime
 from decimal import Decimal
-from .keyboards import ButtonStyle
+from typing import Any, Dict, List, Optional, Union
+
 import structlog
+
+from .keyboards import ButtonStyle
 
 logger = structlog.get_logger()
 
@@ -366,7 +368,7 @@ class UIComponents:
 class NavigationContext:
     """Manage navigation context and breadcrumbs consistently"""
 
-    def __init__(self, current_section: str, parent_section: Optional[str] = None):
+    def __init__(self, current_section: str, parent_section: Optional[str] = None) -> None:
         self.current = current_section
         self.parent = parent_section
         self.breadcrumb_map = {

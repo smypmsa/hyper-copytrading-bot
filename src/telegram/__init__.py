@@ -6,56 +6,55 @@ architecture for maintainable and scalable bot development.
 """
 
 # Core framework
+# Main bot components (kept at root level)
+from .bot import TelegramBot
 from .core import (
-    require_registration,
-    require_api_keys,
-    handle_errors,
-    require_callback_answer,
-    log_handler_usage,
-    validate_state_context,
-    standard_handler,
-    ResponseManager,
     HandlerCoordinator,
-    HandlerType,
     HandlerRequest,
     HandlerResponse,
+    HandlerType,
+    ResponseManager,
     StateManager,
+    handle_errors,
+    log_handler_usage,
+    require_api_keys,
+    require_callback_answer,
+    require_registration,
+    standard_handler,
+    validate_state_context,
 )
+
+# Feature handlers
+from .handlers import (
+    AnalyticsHandlers,
+    BasicHandlers,
+    CopyControlHandlers,
+    CopytradeHandlers,
+    MonitoringHandlers,
+    NavigationHandlers,
+    SettingsHandlers,
+    WalletHandlers,
+)
+from .main_handlers import MainHandlers
 
 # UI components
 from .ui import (
     ButtonStyle,
     CallbackPattern,
-    StandardButtons,
     KeyboardFactory,
-    MessageFormatter,
-    UIComponents,
-    NavigationContext,
-    RegistrationStates,
-    WalletStates,
-    SettingsStates,
     LeaderSetupStates,
+    MessageFormatter,
+    NavigationContext,
     NavigationStates,
-)
-
-# Feature handlers
-from .handlers import (
-    NavigationHandler,
-    BasicHandlers,
-    WalletHandlers,
-    SettingsHandlers,
-    CopytradeHandlers,
-    CopyControlHandlers,
-    AnalyticsHandlers,
-    MonitoringHandlers,
+    RegistrationStates,
+    SettingsStates,
+    StandardButtons,
+    UIComponents,
+    WalletStates,
 )
 
 # Utilities
 from .utils import FeedbackSystem
-
-# Main bot components (kept at root level)
-from .bot import TelegramBot
-from .main_handlers import MainHandlers
 
 __all__ = [
     # Core framework
@@ -86,7 +85,7 @@ __all__ = [
     "LeaderSetupStates",
     "NavigationStates",
     # Feature handlers
-    "NavigationHandler",
+    "NavigationHandlers",
     "BasicHandlers",
     "WalletHandlers",
     "SettingsHandlers",

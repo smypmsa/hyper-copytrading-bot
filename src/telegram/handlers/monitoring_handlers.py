@@ -2,14 +2,14 @@
 Telegram handlers for production monitoring dashboard
 """
 
-from aiogram import Router, F
-from aiogram.types import (
-    Message,
-    CallbackQuery,
-    InlineKeyboardMarkup,
-    InlineKeyboardButton,
-)
+from aiogram import F, Router
 from aiogram.filters import Command
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from ...database.manager import DatabaseManager
 from ...monitoring.dashboard_manager import DashboardManager
@@ -22,13 +22,13 @@ logger = get_logger(__name__)
 class MonitoringHandlers:
     """Telegram handlers for monitoring dashboard"""
 
-    def __init__(self, database_manager: DatabaseManager):
+    def __init__(self, database_manager: DatabaseManager) -> None:
         self.db = database_manager
         self.dashboard_manager = DashboardManager(database_manager)
         self.router = Router()
         self._setup_handlers()
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup all monitoring-related handlers"""
         # Admin monitoring commands
         self.router.message(Command("monitor"))(self.handle_monitor_command)
@@ -51,7 +51,7 @@ class MonitoringHandlers:
         """Get the router with all monitoring handlers"""
         return self.router
 
-    async def handle_monitor_command(self, message: Message):
+    async def handle_monitor_command(self, message: Message) -> None:
         """Handle /monitor command - main monitoring dashboard"""
         try:
             # Check if user is admin
@@ -83,7 +83,7 @@ class MonitoringHandlers:
                 "❌ Failed to load monitoring dashboard. Please try again."
             )
 
-    async def handle_health_command(self, message: Message):
+    async def handle_health_command(self, message: Message) -> None:
         """Handle /health command - system health check"""
         try:
             # Check if user is admin
@@ -105,7 +105,7 @@ class MonitoringHandlers:
             )
             await message.answer("❌ Failed to check system health. Please try again.")
 
-    async def handle_alerts_command(self, message: Message):
+    async def handle_alerts_command(self, message: Message) -> None:
         """Handle /alerts command - show current alerts"""
         try:
             # Check if user is admin
@@ -130,7 +130,7 @@ class MonitoringHandlers:
             )
             await message.answer("❌ Failed to load alerts. Please try again.")
 
-    async def handle_metrics_command(self, message: Message):
+    async def handle_metrics_command(self, message: Message) -> None:
         """Handle /metrics command - detailed metrics"""
         try:
             # Check if user is admin
@@ -155,7 +155,7 @@ class MonitoringHandlers:
             )
             await message.answer("❌ Failed to load metrics. Please try again.")
 
-    async def handle_monitor_callback(self, callback_query: CallbackQuery):
+    async def handle_monitor_callback(self, callback_query: CallbackQuery) -> None:
         """Handle monitoring-related callbacks"""
         try:
             data = callback_query.data
@@ -184,7 +184,7 @@ class MonitoringHandlers:
             )
             await callback_query.answer("❌ Failed to process request", show_alert=True)
 
-    async def handle_dashboard_callback(self, callback_query: CallbackQuery):
+    async def handle_dashboard_callback(self, callback_query: CallbackQuery) -> None:
         """Handle dashboard-related callbacks"""
         try:
             data = callback_query.data
@@ -206,7 +206,7 @@ class MonitoringHandlers:
             )
             await callback_query.answer("❌ Failed to process request", show_alert=True)
 
-    async def handle_alerts_callback(self, callback_query: CallbackQuery):
+    async def handle_alerts_callback(self, callback_query: CallbackQuery) -> None:
         """Handle alerts-related callbacks"""
         try:
             data = callback_query.data
@@ -446,7 +446,7 @@ Select a category below for detailed metrics:
         )
         return keyboard
 
-    async def _handle_refresh_dashboard(self, callback_query: CallbackQuery):
+    async def _handle_refresh_dashboard(self, callback_query: CallbackQuery) -> None:
         """Handle dashboard refresh"""
         await callback_query.answer("Refreshing dashboard...")
 
@@ -464,7 +464,7 @@ Select a category below for detailed metrics:
             overview_msg, reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_system_details(self, callback_query: CallbackQuery):
+    async def _handle_system_details(self, callback_query: CallbackQuery) -> None:
         """Handle system details view"""
         await callback_query.answer("Loading system details...")
 
@@ -481,7 +481,7 @@ Select a category below for detailed metrics:
             health_msg, reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_trading_details(self, callback_query: CallbackQuery):
+    async def _handle_trading_details(self, callback_query: CallbackQuery) -> None:
         """Handle trading details view"""
         await callback_query.answer("Loading trading details...")
 
@@ -525,7 +525,7 @@ Select a category below for detailed metrics:
             msg.strip(), reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_error_details(self, callback_query: CallbackQuery):
+    async def _handle_error_details(self, callback_query: CallbackQuery) -> None:
         """Handle error details view"""
         await callback_query.answer("Loading error details...")
 
@@ -569,7 +569,7 @@ Select a category below for detailed metrics:
             msg.strip(), reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_user_details(self, callback_query: CallbackQuery):
+    async def _handle_user_details(self, callback_query: CallbackQuery) -> None:
         """Handle user details view"""
         await callback_query.answer("Loading user details...")
 
@@ -613,7 +613,7 @@ Select a category below for detailed metrics:
             msg.strip(), reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_financial_details(self, callback_query: CallbackQuery):
+    async def _handle_financial_details(self, callback_query: CallbackQuery) -> None:
         """Handle financial details view"""
         await callback_query.answer("Loading financial details...")
 
@@ -660,7 +660,7 @@ Select a category below for detailed metrics:
 
     async def _handle_timerange_change(
         self, callback_query: CallbackQuery, time_range: str
-    ):
+    ) -> None:
         """Handle time range change"""
         await callback_query.answer(f"Switching to {time_range} view...")
 
@@ -672,7 +672,7 @@ Select a category below for detailed metrics:
             metrics_msg, reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_back_to_overview(self, callback_query: CallbackQuery):
+    async def _handle_back_to_overview(self, callback_query: CallbackQuery) -> None:
         """Handle back to overview"""
         await callback_query.answer("Loading overview...")
 
@@ -687,12 +687,12 @@ Select a category below for detailed metrics:
             overview_msg, reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_acknowledge_alerts(self, callback_query: CallbackQuery):
+    async def _handle_acknowledge_alerts(self, callback_query: CallbackQuery) -> None:
         """Handle acknowledge alerts"""
         await callback_query.answer("Alerts acknowledged", show_alert=True)
         # In a real implementation, this would mark alerts as acknowledged in the database
 
-    async def _handle_alert_details(self, callback_query: CallbackQuery):
+    async def _handle_alert_details(self, callback_query: CallbackQuery) -> None:
         """Handle alert details view"""
         await callback_query.answer("Loading alert details...")
 
@@ -731,7 +731,7 @@ Select a category below for detailed metrics:
             msg.strip(), reply_markup=keyboard, parse_mode="HTML"
         )
 
-    async def _handle_refresh_alerts(self, callback_query: CallbackQuery):
+    async def _handle_refresh_alerts(self, callback_query: CallbackQuery) -> None:
         """Handle refresh alerts"""
         await callback_query.answer("Refreshing alerts...")
 

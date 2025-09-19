@@ -6,21 +6,21 @@ and maintainable Telegram bot handlers.
 """
 
 from .decorators import (
-    require_registration,
-    require_api_keys,
     handle_errors,
-    require_callback_answer,
     log_handler_usage,
-    validate_state_context,
+    require_api_keys,
+    require_callback_answer,
+    require_registration,
     standard_handler,
+    validate_state_context,
 )
-from .response_manager import ResponseManager
 from .handler_coordinator import (
     HandlerCoordinator,
-    HandlerType,
     HandlerRequest,
     HandlerResponse,
+    HandlerType,
 )
+from .response_manager import ResponseManager
 from .state_manager import StateManager
 
 __all__ = [

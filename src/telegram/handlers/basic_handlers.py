@@ -2,20 +2,24 @@
 Basic Telegram bot command handlers (start, help, status, register)
 """
 
+from typing import Any
+
+import structlog
 from aiogram import Router
-from aiogram.types import (
-    Message,
-    CallbackQuery,
-    InlineKeyboardMarkup,
-    InlineKeyboardButton,
-)
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-import structlog
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
-from ..ui.states import RegistrationStates
-from .navigation_handler import NavigationHandler
+from ..core.response_manager import ResponseManager
 from ..core.state_manager import StateManager
+from ..ui.states import RegistrationStates
+from ..ui.text_constants import UIText
+from .navigation_handler import NavigationHandlers
 
 logger = structlog.get_logger()
 
@@ -23,13 +27,13 @@ logger = structlog.get_logger()
 class BasicHandlers:
     """Basic command handlers for the Telegram bot"""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self.router = Router()
-        self.navigation_handler = NavigationHandler(database_manager)
+        self.navigation_handler = NavigationHandlers(database_manager)
         self._setup_handlers()
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup basic command handlers"""
         # Basic commands
         self.router.message.register(self.handle_start, Command("start"))
@@ -65,7 +69,7 @@ class BasicHandlers:
             self.handle_registration_callback, lambda c: c.data.startswith("reg_")
         )
 
-    async def handle_status_callback(self, callback: CallbackQuery):
+    async def handle_status_callback(self, callback: CallbackQuery) -> None:
         """Handle status interactive callbacks"""
         user_id = callback.from_user.id
         action = callback.data
@@ -86,7 +90,7 @@ class BasicHandlers:
             )
             await callback.answer("❌ Error processing request")
 
-    async def _refresh_status(self, callback: CallbackQuery):
+    async def _refresh_status(self, callback: CallbackQuery) -> None:
         """Refresh status information"""
         user_id = callback.from_user.id
 
@@ -94,25 +98,7 @@ class BasicHandlers:
             # Get updated user data
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await callback.message.edit_text(
-                    "❌ <b>Registration Required</b>\n\n"
-                    "Please register your account first.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="🔐 Register", callback_data="hub_register"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Back to Main Menu", callback_data="hub_main"
-                                )
-                            ],
-                        ]
-                    ),
-                )
+                await ResponseManager.registration_required(callback, "this feature")
                 return
 
             # Get updated subscription information
@@ -176,32 +162,14 @@ Overview of your trading account and copy trading activity.
             logger.error("Status refresh error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error refreshing status")
 
-    async def _show_status_details(self, callback: CallbackQuery):
+    async def _show_status_details(self, callback: CallbackQuery) -> None:
         """Show detailed status information"""
         user_id = callback.from_user.id
 
         try:
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await callback.message.edit_text(
-                    "❌ <b>Registration Required</b>\n\n"
-                    "Please register your account first.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="🔐 Register", callback_data="hub_register"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="← Back to Main Menu", callback_data="hub_main"
-                                )
-                            ],
-                        ]
-                    ),
-                )
+                await ResponseManager.registration_required(callback, "this feature")
                 return
 
             # Get detailed information
@@ -274,7 +242,7 @@ Complete overview of your account configuration and settings.
             logger.error("Status details error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error loading details")
 
-    async def _show_status_performance(self, callback: CallbackQuery):
+    async def _show_status_performance(self, callback: CallbackQuery) -> None:
         """Show performance information - redirect to analytics dashboard"""
         from .analytics_handlers import AnalyticsHandlers
 
@@ -287,7 +255,7 @@ Complete overview of your account configuration and settings.
 
     async def handle_registration_callback(
         self, callback: CallbackQuery, state: FSMContext
-    ):
+    ) -> None:
         """Handle registration interactive callbacks"""
         user_id = callback.from_user.id
         action = callback.data
@@ -311,7 +279,7 @@ Complete overview of your account configuration and settings.
 
     async def _start_registration_flow(
         self, callback: CallbackQuery, state: FSMContext
-    ):
+    ) -> None:
         """Start the registration flow with inline keyboards"""
         user_id = callback.from_user.id
 
@@ -398,7 +366,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
                 ),
             )
 
-    async def _cancel_registration(self, callback: CallbackQuery, state: FSMContext):
+    async def _cancel_registration(self, callback: CallbackQuery, state: FSMContext) -> None:
         """Cancel registration and return to main menu"""
         await StateManager.clear_state_safely(
             state, callback.from_user.id, "cancel_registration"
@@ -424,7 +392,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
             ),
         )
 
-    async def handle_start(self, message: Message, state: FSMContext):
+    async def handle_start(self, message: Message, state: FSMContext) -> None:
         """Handle /start command - now serves as main navigation hub"""
         user_id = message.from_user.id
         username = message.from_user.username or "Anonymous"
@@ -443,56 +411,32 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
             )
 
             if user_registered:
-                welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
-
-Welcome back, {username}!
-
-Copy trades from successful traders automatically."""
+                welcome_text = UIText.format_text(
+                    UIText.MAIN_WELCOME_REGISTERED,
+                    username=username
+                )
             else:
-                welcome_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
-
-Welcome {username}!
-
-Copy trades from successful traders automatically.
-Register to get started."""
+                welcome_text = UIText.format_text(
+                    UIText.MAIN_WELCOME_NEW_USER,
+                    username=username
+                )
 
             await message.reply(welcome_text, parse_mode="HTML", reply_markup=keyboard)
 
         except Exception as e:
             logger.error("Start command error", user_id=user_id, error=str(e))
             # Fallback to simple message if there's an error
-            fallback_text = f"""🤖 <b>Hyperliquid Copy Trading Bot</b>
-
-Welcome {username}!
-
-Copy trades from successful traders automatically.
-
-<b>Commands:</b>
-• /register - Create account
-• /help - Show help
-
-Type /register to get started."""
+            fallback_text = UIText.format_text(
+                UIText.MAIN_WELCOME_FALLBACK,
+                username=username
+            )
             await message.reply(fallback_text, parse_mode="HTML")
 
-    async def handle_help(self, message: Message):
+    async def handle_help(self, message: Message) -> None:
         """Handle /help command"""
-        help_text = """📚 <b>Help - Copy Trading Bot</b>
+        await message.reply(UIText.HELP_TEXT, parse_mode="HTML")
 
-<b>Commands:</b>
-• /register - Create account with API key
-• /status - View current status
-• /help - Show this help
-
-<b>Getting Started:</b>
-1. Use /register to create account
-2. Add your Hyperliquid API key
-3. Set up copy trading
-
-Bot is currently in development mode."""
-
-        await message.reply(help_text, parse_mode="HTML")
-
-    async def handle_register(self, message: Message, state: FSMContext):
+    async def handle_register(self, message: Message, state: FSMContext) -> None:
         """Handle /register command"""
         user_id = message.from_user.id
 
@@ -514,16 +458,7 @@ Bot is currently in development mode."""
                 "registration_wallet_address",
             )
 
-            registration_text = """🔐 <b>Account Registration</b>
-
-Let's set up your account for copy trading.
-
-<b>Step 1: Wallet Address</b>
-Please enter your Hyperliquid wallet address:
-
-Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
-
-            await message.reply(registration_text, parse_mode="HTML")
+            await message.reply(UIText.REGISTRATION_START, parse_mode="HTML")
 
         except Exception as e:
             logger.error("Registration start error", user_id=user_id, error=str(e))
@@ -531,7 +466,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
                 "❌ Unable to start registration. Please try again later."
             )
 
-    async def process_wallet_address(self, message: Message, state: FSMContext):
+    async def process_wallet_address(self, message: Message, state: FSMContext) -> None:
         """Process wallet address input during registration"""
         user_id = message.from_user.id
 
@@ -540,8 +475,8 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
 
             # Basic validation for Ethereum address format
             if not wallet_address.startswith("0x") or len(wallet_address) != 42:
-                await message.reply(
-                    "❌ Invalid wallet address format. Please try again:"
+                await ResponseManager.validation_error_response(
+                    message, "wallet_address"
                 )
                 return
 
@@ -555,10 +490,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
             )
 
             await message.reply(
-                "✅ Wallet address saved!\n\n"
-                "<b>Step 2: API Key</b>\n"
-                "Please enter your Hyperliquid API key:\n\n"
-                "Example: <code>0x1234567890abcdef...</code>",
+                UIText.REGISTRATION_API_KEY_STEP,
                 parse_mode="HTML",
             )
 
@@ -569,7 +501,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
             )
             await StateManager.clear_state_safely(state, user_id, "state_clear")
 
-    async def process_api_key(self, message: Message, state: FSMContext):
+    async def process_api_key(self, message: Message, state: FSMContext) -> None:
         """Process API key input during registration"""
         user_id = message.from_user.id
 
@@ -603,7 +535,7 @@ Example: <code>0x1234567890abcdef1234567890abcdef12345678</code>"""
             await message.reply("❌ Error processing API key. Please try again later.")
             await StateManager.clear_state_safely(state, user_id, "state_clear")
 
-    async def process_secret_key(self, message: Message, state: FSMContext):
+    async def process_secret_key(self, message: Message, state: FSMContext) -> None:
         """Process secret key input during registration"""
         user_id = message.from_user.id
 
@@ -650,7 +582,7 @@ Type <b>CONFIRM</b> to complete registration or <b>CANCEL</b> to abort:"""
 
     async def process_registration_confirmation(
         self, message: Message, state: FSMContext
-    ):
+    ) -> None:
         """Process registration confirmation"""
         user_id = message.from_user.id
         username = message.from_user.username or "Anonymous"
@@ -715,7 +647,7 @@ Type <b>CONFIRM</b> to complete registration or <b>CANCEL</b> to abort:"""
 
         await StateManager.clear_state_safely(state, user_id, "state_clear")
 
-    async def handle_status(self, message: Message):
+    async def handle_status(self, message: Message) -> None:
         """Handle /status command with interactive menu"""
         user_id = message.from_user.id
 

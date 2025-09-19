@@ -2,10 +2,11 @@
 Centralized FSM state management for consistent state handling across all handlers.
 """
 
-from typing import Optional, Dict, Any
+import logging
+from typing import Any, Dict, Optional
+
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State
-import logging
 
 logger = logging.getLogger(__name__)
 

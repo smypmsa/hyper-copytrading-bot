@@ -5,12 +5,13 @@ This module provides centralized routing and communication between handlers
 without creating tight coupling dependencies.
 """
 
-from typing import Dict, Any, Optional, Callable
 from dataclasses import dataclass
 from enum import Enum
-from aiogram.types import CallbackQuery, Message
-from aiogram.fsm.context import FSMContext
+from typing import Any, Callable, Dict, Optional
+
 import structlog
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
 
 logger = structlog.get_logger()
 
@@ -62,7 +63,7 @@ class HandlerResponse:
 class HandlerCoordinator:
     """Central coordination system for handlers without tight coupling"""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self._handlers: Dict[HandlerType, Any] = {}
         self._routes: Dict[str, HandlerType] = {}
@@ -71,7 +72,7 @@ class HandlerCoordinator:
         # Initialize routing table
         self._setup_routing()
 
-    def _setup_routing(self):
+    def _setup_routing(self) -> None:
         """Setup callback data routing to handlers"""
         self._routes.update(
             {
@@ -101,12 +102,12 @@ class HandlerCoordinator:
             }
         )
 
-    def register_handler(self, handler_type: HandlerType, handler_instance: Any):
+    def register_handler(self, handler_type: HandlerType, handler_instance: Any) -> None:
         """Register a handler instance with the coordinator"""
         self._handlers[handler_type] = handler_instance
         logger.info("Handler registered", handler_type=handler_type.value)
 
-    def register_middleware(self, middleware_func: Callable):
+    def register_middleware(self, middleware_func: Callable) -> None:
         """Register middleware function to be called before handler execution"""
         self._middleware.append(middleware_func)
 

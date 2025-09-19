@@ -5,11 +5,17 @@ This module handles UI generation and display logic for copy trading,
 separated from business logic for better maintainability.
 """
 
-from typing import List, Dict, Any, Union
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
-import structlog
+from typing import Any, Dict, List, Union
 
-from .keyboards import KeyboardFactory, NavigationButtons, ButtonStyle
+import structlog
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
+
+from .keyboards import ButtonStyle, KeyboardFactory, NavigationButtons
 
 logger = structlog.get_logger()
 
@@ -17,7 +23,7 @@ logger = structlog.get_logger()
 class CopyTradeUI:
     """Handles UI generation and display for copy trading features."""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
 
     async def show_main_menu(
@@ -25,7 +31,7 @@ class CopyTradeUI:
         context: Union[Message, CallbackQuery],
         user_data: Dict[str, Any],
         leaders: List[Dict[str, Any]]
-    ):
+    ) -> None:
         """
         Show the main copy trading menu.
 
@@ -63,7 +69,7 @@ class CopyTradeUI:
         self,
         callback: CallbackQuery,
         leaders: List[Dict[str, Any]]
-    ):
+    ) -> None:
         """
         Show leader management interface.
 
@@ -94,7 +100,7 @@ class CopyTradeUI:
             )
             raise
 
-    async def show_add_leader_prompt(self, callback: CallbackQuery):
+    async def show_add_leader_prompt(self, callback: CallbackQuery) -> None:
         """Show prompt for adding a new leader."""
         try:
             keyboard = InlineKeyboardMarkup(
@@ -132,7 +138,7 @@ Please enter the leader's wallet address:
         self,
         context: Union[Message, CallbackQuery],
         leader_address: str
-    ):
+    ) -> None:
         """
         Show ratio selection interface for a leader.
 
@@ -178,7 +184,7 @@ Choose what percentage of their trades to copy:
         callback: CallbackQuery,
         leader_address: str,
         copy_ratio: float
-    ):
+    ) -> None:
         """Show success message after adding a leader."""
         try:
             keyboard = InlineKeyboardMarkup(
@@ -216,7 +222,7 @@ You can now start copy trading or add more leaders."""
         self,
         callback: CallbackQuery,
         leader_data: Dict[str, Any]
-    ):
+    ) -> None:
         """Show confirmation dialog for leader removal."""
         try:
             leader_address = leader_data.get("leader_address", "Unknown")
@@ -387,7 +393,7 @@ Are you sure you want to remove this leader?"""
 
         return text
 
-    async def _show_empty_leaders_state(self, callback: CallbackQuery):
+    async def _show_empty_leaders_state(self, callback: CallbackQuery) -> None:
         """Show UI when user has no leaders."""
         keyboard = InlineKeyboardMarkup(
             inline_keyboard=[

@@ -2,21 +2,23 @@
 Copy trading management handlers for Telegram bot
 """
 
+import re
+from typing import Any
+
+import structlog
 from aiogram import Router
-from aiogram.types import (
-    Message,
-    CallbackQuery,
-    InlineKeyboardMarkup,
-    InlineKeyboardButton,
-)
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-import structlog
-import re
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
+from ..core.error_handler import ErrorCategory, ErrorSeverity, error_handler
+from ..ui.keyboards import ButtonStyle, KeyboardFactory, NavigationButtons
 from ..ui.states import LeaderSetupStates
-from ..ui.keyboards import ButtonStyle, NavigationButtons, KeyboardFactory
-from ..core.error_handler import error_handler, ErrorSeverity, ErrorCategory
 
 logger = structlog.get_logger()
 
@@ -24,12 +26,12 @@ logger = structlog.get_logger()
 class CopytradeHandlers:
     """Copy trading management command handlers"""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self.router = Router()
         self._setup_handlers()
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup copytrade command handlers"""
         # Copytrade command
         self.router.message.register(self.handle_copytrade, Command("copytrade"))
@@ -49,7 +51,7 @@ class CopytradeHandlers:
             StateFilter(LeaderSetupStates.waiting_for_ratio),
         )
 
-    async def handle_copytrade(self, message: Message, state: FSMContext):
+    async def handle_copytrade(self, message: Message, state: FSMContext) -> None:
         """Handle /copytrade command - redirect to unified hub interface"""
         # Clear any existing FSM state first
         await state.clear()
@@ -83,7 +85,7 @@ class CopytradeHandlers:
 
     async def handle_copytrade_callback(
         self, callback: CallbackQuery, state: FSMContext
-    ):
+    ) -> None:
         """Handle copytrade inline keyboard callbacks"""
         user_id = callback.from_user.id
         action = callback.data.replace("copytrade_", "")
@@ -293,7 +295,7 @@ class CopytradeHandlers:
                 action=action
             )
 
-    async def _show_copytrade_menu(self, message: Message, user_id: int):
+    async def _show_copytrade_menu(self, message: Message, user_id: int) -> None:
         """Helper method to show the copytrade menu"""
         try:
             user_data = await self.db.get_user(user_id)
@@ -312,7 +314,7 @@ class CopytradeHandlers:
 
     async def _show_leader_management(
         self, message: Message, user_id: int, subscription: dict
-    ):
+    ) -> None:
         """Show management options for a specific leader"""
         try:
             leader_addr = subscription.get("leader_address", "")
@@ -380,7 +382,7 @@ Select an action:"""
         except Exception as e:
             logger.error("Show leader management error", user_id=user_id, error=str(e))
 
-    async def process_leader_address(self, message: Message, state: FSMContext):
+    async def process_leader_address(self, message: Message, state: FSMContext) -> None:
         """Process leader address input for custom address entry"""
         user_id = message.from_user.id
 
@@ -489,7 +491,7 @@ Select an action:"""
             )
             await state.clear()
 
-    async def process_copy_ratio(self, message: Message, state: FSMContext):
+    async def process_copy_ratio(self, message: Message, state: FSMContext) -> None:
         """Process copy ratio input"""
         user_id = message.from_user.id
 
@@ -635,7 +637,7 @@ Select an action:"""
 
     async def _handle_leader_toggle(
         self, callback: CallbackQuery, user_id: int, leader_prefix: str
-    ):
+    ) -> None:
         """Handle toggling leader active/inactive status"""
         try:
             # Find the leader
@@ -682,7 +684,7 @@ Select an action:"""
         user_id: int,
         leader_prefix: str,
         state: FSMContext,
-    ):
+    ) -> None:
         """Handle editing leader copy ratio"""
         try:
             # Find the leader
@@ -731,7 +733,7 @@ Select an action:"""
 
     async def _handle_leader_removal(
         self, callback: CallbackQuery, user_id: int, leader_prefix: str
-    ):
+    ) -> None:
         """Handle removing a leader"""
         try:
             # Find the leader
@@ -780,7 +782,7 @@ Select an action:"""
             logger.error("Leader removal error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error removing leader")
 
-    async def _handle_set_copy_ratios(self, callback: CallbackQuery, user_id: int):
+    async def _handle_set_copy_ratios(self, callback: CallbackQuery, user_id: int) -> None:
         """Handle bulk copy ratio setting (moved from manage leaders to control room)"""
         try:
             subscriptions = await self.db.get_user_subscriptions(user_id)
@@ -843,7 +845,7 @@ Select an action:"""
 
     async def _handle_confirmed_removal(
         self, callback: CallbackQuery, user_id: int, leader_prefix: str
-    ):
+    ) -> None:
         """Handle confirmed leader removal"""
         try:
             # Find the leader
@@ -897,7 +899,7 @@ Select an action:"""
 
     async def _handle_inline_ratio_selection(
         self, callback: CallbackQuery, user_id: int, action: str
-    ):
+    ) -> None:
         """Handle inline ratio selection from ratio buttons"""
         try:
             # Parse the action to extract ratio and address

@@ -6,11 +6,13 @@ and ensure consistent error handling across all handlers.
 """
 
 import functools
-from typing import Callable, Optional, List, Any
-from aiogram.types import CallbackQuery
-from aiogram.fsm.context import FSMContext
-from .response_manager import ResponseManager
+from typing import Any, Callable, List, Optional
+
 import structlog
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery
+
+from .response_manager import ResponseManager
 
 logger = structlog.get_logger()
 

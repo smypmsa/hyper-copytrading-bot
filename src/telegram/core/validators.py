@@ -5,9 +5,10 @@ This module provides reusable validation functions to eliminate
 code duplication across different handler classes.
 """
 
-from typing import Optional, Dict, Any, List, Union
-from aiogram.types import Message, CallbackQuery
+from typing import Any, Dict, List, Optional, Union
+
 import structlog
+from aiogram.types import CallbackQuery, Message
 
 from ..core.response_manager import ResponseManager
 
@@ -22,7 +23,7 @@ class ValidationError(Exception):
 class UserValidator:
     """Validator for user-related operations."""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
 
     async def require_registration(
@@ -141,7 +142,7 @@ class UserValidator:
                 )
 
                 if isinstance(context, CallbackQuery):
-                    from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+                    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
                     keyboard = InlineKeyboardMarkup(
                         inline_keyboard=[
                             [InlineKeyboardButton(text="Add Leaders", callback_data="hub_copytrade")],
@@ -171,7 +172,10 @@ class UserValidator:
                     )
 
                     if isinstance(context, CallbackQuery):
-                        from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+                        from aiogram.types import (
+                            InlineKeyboardButton,
+                            InlineKeyboardMarkup,
+                        )
                         keyboard = InlineKeyboardMarkup(
                             inline_keyboard=[
                                 [InlineKeyboardButton(text="Manage Leaders", callback_data="hub_copytrade")],
@@ -198,7 +202,7 @@ class UserValidator:
 class TradingValidator:
     """Validator for trading-related operations."""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self.user_validator = UserValidator(database_manager)
 

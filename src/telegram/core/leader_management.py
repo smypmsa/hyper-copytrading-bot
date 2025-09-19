@@ -5,9 +5,9 @@ This module handles CRUD operations for trading leaders,
 separated from UI concerns for better maintainability.
 """
 
-from typing import List, Dict, Any, Optional
-import structlog
+from typing import Any, Dict, List, Optional
 
+import structlog
 
 logger = structlog.get_logger()
 
@@ -15,7 +15,7 @@ logger = structlog.get_logger()
 class LeaderManager:
     """Handles leader-related database operations and business logic."""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
 
     async def add_leader(

@@ -2,18 +2,26 @@
 Settings management handlers for Telegram bot
 """
 
+from typing import Any
+
+import structlog
 from aiogram import Router
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-import structlog
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
-from ..ui.states import SettingsStates
-from .navigation_handler import NavigationHandler
-from ..ui.keyboards import KeyboardFactory
-from ..core.decorators import standard_handler, require_registration
+from ..core.decorators import require_registration, standard_handler
 from ..core.response_manager import ResponseManager
+from ..ui.keyboards import KeyboardFactory
+from ..ui.states import SettingsStates
+from ..ui.text_constants import UIText
 from ..ui.ui_components import UIComponents
+from .navigation_handler import NavigationHandlers
 
 logger = structlog.get_logger()
 
@@ -21,13 +29,13 @@ logger = structlog.get_logger()
 class SettingsHandlers:
     """Settings management command handlers"""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self.router = Router()
-        self.navigation_handler = NavigationHandler(database_manager)
+        self.navigation_handler = NavigationHandlers(database_manager)
         self._setup_handlers()
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup settings command handlers"""
         # Settings command
         self.router.message.register(self.handle_settings, Command("settings"))
@@ -52,7 +60,7 @@ class SettingsHandlers:
         )
 
     @require_registration(context_name="settings")
-    async def handle_settings(self, message: Message, state: FSMContext):
+    async def handle_settings(self, message: Message, state: FSMContext) -> None:
         """Handle /settings command with inline keyboard menu"""
         user_id = message.from_user.id
         await state.clear()
@@ -77,7 +85,7 @@ class SettingsHandlers:
     @standard_handler(requires_registration=True, context_name="settings")
     async def handle_settings_callback(
         self, callback: CallbackQuery, state: FSMContext
-    ):
+    ) -> None:
         """Handle settings inline keyboard callbacks"""
         action = callback.data.replace("settings_", "")
 
@@ -92,9 +100,7 @@ class SettingsHandlers:
                 [InlineKeyboardButton(text="← Back to Settings", callback_data="settings_back")]
             ])
             await callback.message.edit_text(
-                "<b>Take Profit Setting</b>\n\n"
-                "Select your take profit percentage or enter a custom value.\n\n"
-                "This sets automatic profit-taking when trades reach the target.",
+                UIText.SETTINGS_TAKE_PROFIT_MENU,
                 parse_mode="HTML",
                 reply_markup=keyboard,
             )
@@ -139,13 +145,8 @@ class SettingsHandlers:
                 # Update settings menu with new value
                 updated_settings = await self.db.get_user_settings(callback.from_user.id)
                 keyboard = KeyboardFactory.settings_menu(updated_settings)
-                settings_text = """<b>Trading Settings</b>
-
-Configure your risk management and trading parameters.
-
-Adjust these settings to match your trading strategy."""
                 await callback.message.edit_text(
-                    settings_text,
+                    UIText.SETTINGS_HEADER,
                     parse_mode="HTML",
                     reply_markup=keyboard,
                 )
@@ -172,13 +173,8 @@ Adjust these settings to match your trading strategy."""
                 # Update settings menu with new value
                 updated_settings = await self.db.get_user_settings(callback.from_user.id)
                 keyboard = KeyboardFactory.settings_menu(updated_settings)
-                settings_text = """<b>Trading Settings</b>
-
-Configure your risk management and trading parameters.
-
-Adjust these settings to match your trading strategy."""
                 await callback.message.edit_text(
-                    settings_text,
+                    UIText.SETTINGS_HEADER,
                     parse_mode="HTML",
                     reply_markup=keyboard,
                 )
@@ -223,13 +219,8 @@ Adjust these settings to match your trading strategy."""
                 # Update settings menu with new value
                 updated_settings = await self.db.get_user_settings(callback.from_user.id)
                 keyboard = KeyboardFactory.settings_menu(updated_settings)
-                settings_text = """<b>Trading Settings</b>
-
-Configure your risk management and trading parameters.
-
-Adjust these settings to match your trading strategy."""
                 await callback.message.edit_text(
-                    settings_text,
+                    UIText.SETTINGS_HEADER,
                     parse_mode="HTML",
                     reply_markup=keyboard,
                 )
@@ -252,7 +243,7 @@ Adjust these settings to match your trading strategy."""
             await state.clear()
             await self._show_settings_menu(callback.message, callback.from_user.id)
 
-    async def _show_settings_menu(self, message: Message, user_id: int):
+    async def _show_settings_menu(self, message: Message, user_id: int) -> None:
         """Helper method to show the settings menu"""
         try:
             settings = await self.db.get_user_settings(user_id)
@@ -268,7 +259,7 @@ Adjust these settings to match your trading strategy."""
         except Exception as e:
             logger.error("Show settings menu error", user_id=user_id, error=str(e))
 
-    async def process_take_profit(self, message: Message, state: FSMContext):
+    async def process_take_profit(self, message: Message, state: FSMContext) -> None:
         """Process take profit percentage input"""
         if message.text and message.text.startswith("/"):
             await state.clear()
@@ -277,8 +268,8 @@ Adjust these settings to match your trading strategy."""
         try:
             value = float(message.text.strip())
             if value <= 0 or value > 100:
-                await message.reply(
-                    "❌ Take profit must be between 1-100%. Please try again:"
+                await ResponseManager.validation_error_response(
+                    message, "take_profit"
                 )
                 return
 
@@ -313,7 +304,7 @@ Adjust these settings to match your trading strategy."""
             await message.reply("❌ Error updating setting. Please try again later.")
             await state.clear()
 
-    async def process_stop_loss(self, message: Message, state: FSMContext):
+    async def process_stop_loss(self, message: Message, state: FSMContext) -> None:
         """Process stop loss percentage input"""
         if message.text and message.text.startswith("/"):
             await state.clear()
@@ -358,7 +349,7 @@ Adjust these settings to match your trading strategy."""
             await message.reply("❌ Error updating setting. Please try again later.")
             await state.clear()
 
-    async def process_max_position_size(self, message: Message, state: FSMContext):
+    async def process_max_position_size(self, message: Message, state: FSMContext) -> None:
         """Process max position size input"""
         if message.text and message.text.startswith("/"):
             await state.clear()

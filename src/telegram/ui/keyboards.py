@@ -5,9 +5,10 @@ This module provides a unified system for creating and managing inline keyboards
 with consistent styling, button labels, and callback patterns.
 """
 
-from typing import List, Dict, Any, Optional, Tuple
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from enum import Enum
+from typing import Any, Dict, List, Optional, Tuple
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 
 class ButtonStyle(Enum):

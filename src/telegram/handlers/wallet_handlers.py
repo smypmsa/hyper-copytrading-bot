@@ -2,20 +2,23 @@
 Wallet management handlers for Telegram bot
 """
 
+from typing import Any
+
+import structlog
 from aiogram import Router
-from aiogram.types import (
-    Message,
-    CallbackQuery,
-    InlineKeyboardMarkup,
-    InlineKeyboardButton,
-)
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-import structlog
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
+from ..core.decorators import require_registration, standard_handler
+from ..core.response_manager import ResponseManager
+from ..ui.keyboards import KeyboardFactory
 from ..ui.states import WalletStates
-from ..ui.keyboards import MessageFormatter, NavigationButtons
-from ..core.decorators import standard_handler, require_registration
 
 logger = structlog.get_logger()
 
@@ -23,12 +26,12 @@ logger = structlog.get_logger()
 class WalletHandlers:
     """Wallet management command handlers"""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self.router = Router()
         self._setup_handlers()
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup wallet command handlers"""
         # Wallet command
         self.router.message.register(self.handle_wallet, Command("wallet"))
@@ -49,7 +52,7 @@ class WalletHandlers:
         )
 
     @require_registration(context_name="wallet management")
-    async def handle_wallet(self, message: Message, state: FSMContext):
+    async def handle_wallet(self, message: Message, state: FSMContext) -> None:
         """Handle /wallet command with wallet management menu"""
         user_id = message.from_user.id
 
@@ -60,43 +63,12 @@ class WalletHandlers:
             # Check if user is registered
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await message.reply("❌ Please register first using /register")
+                await ResponseManager.registration_required_message(message, "wallet features")
                 return
 
-            # Create inline keyboard for wallet menu with hub navigation
-            keyboard = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="Check Balance", callback_data="wallet_balance"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="Update API Keys", callback_data="wallet_update_keys"
-                        )
-                    ],
-                ]
-            )
-
-            # Mask wallet address for security
-            wallet_addr = user_data.get("wallet_address") or "Not set"
-            if wallet_addr != "Not set" and len(wallet_addr) > 10:
-                masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
-            else:
-                masked_address = wallet_addr
-
-            wallet_text = f"""💰 <b>Wallet Management</b>
-
-Manage your Hyperliquid wallet and API credentials.
-
-<b>Wallet Information:</b>
-• Address: <code>{masked_address}</code>
-• Registration: <code>{user_data.get("created_at", "Unknown")}</code>
-• Status: <code>{"Active" if user_data.get("is_active") else "Inactive"}</code>
-• API Keys: <code>{"Configured" if user_data.get("encrypted_api_key") else "Not Configured"}</code>
-
-Select an option below:"""
+            # Use centralized wallet menu from KeyboardFactory
+            keyboard = KeyboardFactory.wallet_menu()
+            wallet_text = KeyboardFactory.wallet_menu_text(user_data)
 
             await message.reply(wallet_text, parse_mode="HTML", reply_markup=keyboard)
 
@@ -107,7 +79,7 @@ Select an option below:"""
             )
 
     @standard_handler(requires_registration=True, context_name="wallet management")
-    async def handle_wallet_callback(self, callback: CallbackQuery, state: FSMContext):
+    async def handle_wallet_callback(self, callback: CallbackQuery, state: FSMContext) -> None:
         """Handle wallet inline keyboard callbacks"""
         user_id = callback.from_user.id
         action = callback.data.replace("wallet_", "")
@@ -187,8 +159,105 @@ Select an option below:"""
                 await callback.answer("🔄 Checking balance...")
 
                 try:
-                    # This would require integration with HyperliquidClient
-                    # For now, show a placeholder message
+                    # Get user's wallet address and API keys
+                    user_data = await self.db.get_user(user_id)
+                    if not user_data:
+                        await ResponseManager.registration_required(callback, "balance checking")
+                        return
+
+                    wallet_address = user_data.get("wallet_address")
+                    api_key = await self.db.get_user_api_key(user_id)
+                    secret_key = await self.db.get_user_secret_key(user_id)
+
+                    if not wallet_address or not api_key or not secret_key:
+                        back_keyboard = InlineKeyboardMarkup(
+                            inline_keyboard=[
+                                [
+                                    InlineKeyboardButton(
+                                        text="🔧 Configure Keys", callback_data="wallet_update_keys"
+                                    )
+                                ],
+                                [
+                                    InlineKeyboardButton(
+                                        text="← Back to Wallet", callback_data="wallet_back"
+                                    )
+                                ],
+                            ]
+                        )
+
+                        await callback.message.edit_text(
+                            "❌ <b>API Keys Required</b>\n\n"
+                            "Please configure your API keys first to check balance.\n\n"
+                            "You need both API key and secret key to access your account data.",
+                            parse_mode="HTML",
+                            reply_markup=back_keyboard,
+                        )
+                        return
+
+                    # Create Hyperliquid client and check balance
+                    from src.api.hyperliquid_client import HyperliquidClient
+
+                    client = HyperliquidClient(
+                        api_key=api_key,
+                        private_key=secret_key,
+                        is_testnet=False  # Production mainnet
+                    )
+
+                    # Get user state (includes balance and positions)
+                    state = await client.get_user_state(wallet_address)
+
+                    # Extract balance information
+                    margin_summary = state.get("marginSummary", {})
+                    account_value = margin_summary.get("accountValue", "0")
+                    total_ntl_pos = margin_summary.get("totalNtlPos", "0")
+                    total_raw_usd = margin_summary.get("totalRawUsd", "0")
+
+                    # Extract positions
+                    asset_positions = state.get("assetPositions", [])
+
+                    # Format balance display
+                    balance_text = f"""💰 <b>Account Balance</b>
+
+<b>Account Value:</b> ${float(account_value):,.2f}
+<b>Total Position:</b> ${float(total_ntl_pos):,.2f}
+<b>Total USD:</b> ${float(total_raw_usd):,.2f}
+
+<b>Open Positions:</b> {len(asset_positions)}"""
+
+                    if asset_positions:
+                        balance_text += "\n\n<b>Positions:</b>"
+                        for pos in asset_positions[:5]:  # Show first 5 positions
+                            coin = pos.get("position", {}).get("coin", "Unknown")
+                            size = pos.get("position", {}).get("szi", "0")
+                            balance_text += f"\n• {coin}: {size}"
+
+                        if len(asset_positions) > 5:
+                            balance_text += f"\n... and {len(asset_positions) - 5} more"
+
+                    back_keyboard = InlineKeyboardMarkup(
+                        inline_keyboard=[
+                            [
+                                InlineKeyboardButton(
+                                    text="🔄 Refresh", callback_data="wallet_balance"
+                                )
+                            ],
+                            [
+                                InlineKeyboardButton(
+                                    text="← Back to Wallet", callback_data="wallet_back"
+                                )
+                            ],
+                        ]
+                    )
+
+                    await callback.message.edit_text(
+                        balance_text,
+                        parse_mode="HTML",
+                        reply_markup=back_keyboard,
+                    )
+
+                except Exception as e:
+                    logger.error("Balance check error", user_id=user_id, error=str(e))
+
                     back_keyboard = InlineKeyboardMarkup(
                         inline_keyboard=[
                             [
@@ -200,18 +269,15 @@ Select an option below:"""
                     )
 
                     await callback.message.edit_text(
-                        MessageFormatter.coming_soon_message(
-                            "💰 <b>Account Balance</b>",
-                            "Balance checking requires integration with your wallet.\n"
-                            "Make sure your API keys are properly configured.",
-                            "This feature will show your real-time account balance and positions.",
-                        ),
+                        "❌ <b>Balance Check Failed</b>\n\n"
+                        "Unable to retrieve account balance. This could be due to:\n"
+                        "• Invalid API keys\n"
+                        "• Network connectivity issues\n"
+                        "• Hyperliquid API temporarily unavailable\n\n"
+                        "Please check your API keys and try again.",
                         parse_mode="HTML",
                         reply_markup=back_keyboard,
                     )
-                except Exception as e:
-                    logger.error("Balance check error", user_id=user_id, error=str(e))
-                    await callback.answer("❌ Unable to check balance")
 
             elif action == "test":
                 await callback.answer("🔄 Testing connection...")
@@ -241,20 +307,64 @@ Select an option below:"""
                             reply_markup=back_keyboard,
                         )
                     else:
-                        # For now, just show that keys are configured
-                        # Real implementation would test actual API connection
-                        await callback.message.edit_text(
-                            "🔍 <b>Connection Test</b>\n\n"
-                            "✅ <b>API Keys Configured</b>\n\n"
-                            "Your encrypted API keys are stored securely.\n\n"
-                            + MessageFormatter.coming_soon_message(
-                                "",
-                                "Real-time connection testing requires additional API integration.",
-                                "This feature will test connectivity with Hyperliquid trading API.",
-                            ),
-                            parse_mode="HTML",
-                            reply_markup=back_keyboard,
-                        )
+                        # Test actual API connection
+                        try:
+                            from src.api.hyperliquid_client import HyperliquidClient
+
+                            # Get user's wallet address
+                            user_data = await self.db.get_user(user_id)
+                            wallet_address = user_data.get("wallet_address") if user_data else None
+
+                            if not wallet_address:
+                                await callback.message.edit_text(
+                                    "🔍 <b>Connection Test</b>\n\n"
+                                    "❌ <b>Wallet Address Not Found</b>\n\n"
+                                    "Please complete registration first.",
+                                    parse_mode="HTML",
+                                    reply_markup=back_keyboard,
+                                )
+                                return
+
+                            # Create client and test connection
+                            client = HyperliquidClient(
+                                api_key=api_key,
+                                private_key=secret_key,
+                                is_testnet=False  # Production mainnet
+                            )
+
+                            # Test connection by getting user state
+                            state_data = await client.get_user_state(wallet_address)
+
+                            # If we get here, connection is successful
+                            account_value = state_data.get("marginSummary", {}).get("accountValue", "0")
+
+                            await callback.message.edit_text(
+                                "🔍 <b>Connection Test</b>\n\n"
+                                "✅ <b>Connection Successful!</b>\n\n"
+                                "• API keys are valid\n"
+                                "• Connected to Hyperliquid mainnet\n"
+                                "• Account accessible\n"
+                                f"• Account value: ${float(account_value):,.2f}\n\n"
+                                "Your setup is ready for copy trading!",
+                                parse_mode="HTML",
+                                reply_markup=back_keyboard,
+                            )
+
+                        except Exception as test_error:
+                            logger.error("API connection test failed", user_id=user_id, error=str(test_error))
+
+                            await callback.message.edit_text(
+                                "🔍 <b>Connection Test</b>\n\n"
+                                "❌ <b>Connection Failed</b>\n\n"
+                                "Unable to connect to Hyperliquid API. Issues could be:\n"
+                                "• Invalid API keys\n"
+                                "• Incorrect wallet address\n"
+                                "• Network connectivity problems\n"
+                                "• Hyperliquid API temporarily unavailable\n\n"
+                                "Please verify your configuration and try again.",
+                                parse_mode="HTML",
+                                reply_markup=back_keyboard,
+                            )
                 except Exception as e:
                     logger.error("Connection test error", user_id=user_id, error=str(e))
                     await callback.answer("❌ Connection test failed")
@@ -328,49 +438,14 @@ Select an option below:"""
             logger.error("Wallet callback error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error processing request")
 
-    async def _show_wallet_menu(self, message: Message, user_id: int):
+    async def _show_wallet_menu(self, message: Message, user_id: int) -> None:
         """Helper method to show the wallet menu"""
         try:
             user_data = await self.db.get_user(user_id)
 
-            keyboard = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="Check Balance", callback_data="wallet_balance"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="Update API Keys", callback_data="wallet_update_keys"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="← Back to Main Menu", callback_data="hub_main"
-                        )
-                    ],
-                ]
-            )
-
-            # Mask wallet address for security
-            wallet_addr = user_data.get("wallet_address") or "Not set"
-            if wallet_addr != "Not set" and len(wallet_addr) > 10:
-                masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
-            else:
-                masked_address = wallet_addr
-
-            wallet_text = f"""💰 <b>Wallet Management</b>
-
-Manage your Hyperliquid wallet and API credentials.
-
-<b>Wallet Information:</b>
-• Address: <code>{masked_address}</code>
-• Registration: <code>{user_data.get("created_at", "Unknown")}</code>
-• Status: <code>{"Active" if user_data.get("is_active") else "Inactive"}</code>
-• API Keys: <code>{"Configured" if user_data.get("encrypted_api_key") else "Not Configured"}</code>
-
-Select an option below:"""
+            # Use centralized wallet menu from KeyboardFactory
+            keyboard = KeyboardFactory.wallet_menu()
+            wallet_text = KeyboardFactory.wallet_menu_text(user_data)
 
             await message.edit_text(
                 wallet_text, parse_mode="HTML", reply_markup=keyboard
@@ -379,7 +454,7 @@ Select an option below:"""
         except Exception as e:
             logger.error("Show wallet menu error", user_id=user_id, error=str(e))
 
-    async def process_new_api_key(self, message: Message, state: FSMContext):
+    async def process_new_api_key(self, message: Message, state: FSMContext) -> None:
         """Process new API key input"""
         user_id = message.from_user.id
 
@@ -494,7 +569,7 @@ Select an option below:"""
                 )
             await state.clear()
 
-    async def process_new_secret_key(self, message: Message, state: FSMContext):
+    async def process_new_secret_key(self, message: Message, state: FSMContext) -> None:
         """Process new secret key input"""
         user_id = message.from_user.id
 

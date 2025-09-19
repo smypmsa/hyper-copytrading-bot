@@ -2,12 +2,13 @@
 User feedback system for proper user feedback loops and operation confirmations.
 """
 
-from typing import Optional, Dict, Any, List
+import asyncio
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+import structlog
 from aiogram import types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from datetime import datetime, timedelta
-import asyncio
-import structlog
 
 logger = structlog.get_logger()
 
@@ -29,7 +30,7 @@ class FeedbackSystem:
     success/error messages, and progress indicators.
     """
 
-    def __init__(self, db_manager, notification_manager):
+    def __init__(self, db_manager, notification_manager) -> None:
         self.db = db_manager
         self.notification_manager = notification_manager
         self.pending_operations: Dict[str, Dict] = {}
@@ -208,9 +209,10 @@ class FeedbackSystem:
                 text=text, reply_markup=keyboard.as_markup(), parse_mode="HTML"
             )
 
-            # Auto-dismiss success message after 3 seconds
+            # Auto-dismiss success message after delay
             if auto_dismiss:
-                await asyncio.sleep(3)
+                dismiss_delay = 3
+                await asyncio.sleep(dismiss_delay)
                 try:
                     # Check if message still exists and update to main menu
                     await callback.message.edit_text(
@@ -436,7 +438,7 @@ class FeedbackSystem:
         bar = "█" * filled_length + "░" * (length - filled_length)
         return f"[{bar}]"
 
-    async def cleanup_old_operations(self, max_age_hours: int = 24):
+    async def cleanup_old_operations(self, max_age_hours: int = 24) -> None:
         """Clean up old pending operations."""
         try:
             cutoff_time = datetime.utcnow() - timedelta(hours=max_age_hours)
@@ -461,7 +463,7 @@ class FeedbackSystem:
         feedback_type: str,
         message: str,
         details: Optional[Dict[str, Any]] = None,
-    ):
+    ) -> None:
         """
         Send asynchronous feedback via notification system.
 

@@ -6,9 +6,15 @@ uniform user experience and proper logging across all handlers.
 """
 
 import uuid
-from typing import Union, Optional, Dict
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from typing import Dict, Optional, Union
+
 import structlog
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 logger = structlog.get_logger()
 
@@ -38,7 +44,7 @@ class ErrorCategory:
 class StandardizedErrorHandler:
     """Centralized error handling with consistent logging and user feedback."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.default_keyboards = self._create_default_keyboards()
 
     def _create_default_keyboards(self) -> Dict[str, InlineKeyboardMarkup]:
@@ -168,7 +174,7 @@ class StandardizedErrorHandler:
         show_retry: bool,
         custom_keyboard: Optional[InlineKeyboardMarkup],
         correlation_id: str
-    ):
+    ) -> None:
         """Send standardized user response."""
         # Choose keyboard
         if custom_keyboard:

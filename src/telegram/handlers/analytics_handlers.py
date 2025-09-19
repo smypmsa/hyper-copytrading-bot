@@ -2,15 +2,16 @@
 Analytics dashboard handlers for Telegram bot UI-backend integration.
 """
 
-from typing import Optional, Dict, Any
-from aiogram import types, Router
+from typing import Any, Dict, Optional
+
+import structlog
+from aiogram import Router, types
 from aiogram.filters.callback_data import CallbackData
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-import structlog
 
-from ...analytics import PnLCalculator, PerformanceAnalyzer, TradeAggregator
+from ...analytics import PerformanceAnalyzer, PnLCalculator, TradeAggregator
 from ..core.decorators import require_api_keys
-from .navigation_handler import NavigationHandler
+from .navigation_handler import NavigationHandlers
 
 logger = structlog.get_logger()
 
@@ -24,13 +25,13 @@ class AnalyticsCallback(CallbackData, prefix="analytics"):
 class AnalyticsHandlers:
     """Handlers for analytics dashboard with real data integration."""
 
-    def __init__(self, db_manager, hyperliquid_client=None):
+    def __init__(self, db_manager, hyperliquid_client=None) -> None:
         self.db = db_manager
         self.client = hyperliquid_client
         self.pnl_calculator = PnLCalculator(db_manager)
         self.performance_analyzer = PerformanceAnalyzer(db_manager)
         self.trade_aggregator = TradeAggregator(db_manager)
-        self.navigation_handler = NavigationHandler(db_manager)
+        self.navigation_handler = NavigationHandlers(db_manager)
 
         # Setup router
         self.router = Router()
@@ -40,13 +41,13 @@ class AnalyticsHandlers:
         """Get the router with all analytics handlers."""
         return self.router
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup analytics callback handlers."""
 
         @self.router.callback_query(AnalyticsCallback.filter())
         async def handle_analytics_callback(
             callback: types.CallbackQuery, callback_data: AnalyticsCallback
-        ):
+        ) -> None:
             try:
                 if callback_data.action == "menu":
                     await self.handle_analytics_menu(callback)
@@ -71,7 +72,7 @@ class AnalyticsHandlers:
                 await callback.answer("❌ Error processing request")
 
     @require_api_keys(context_name="analytics")
-    async def handle_analytics_menu(self, callback: types.CallbackQuery):
+    async def handle_analytics_menu(self, callback: types.CallbackQuery) -> None:
         """Show main analytics dashboard menu."""
         try:
             telegram_id = callback.from_user.id
@@ -131,7 +132,7 @@ class AnalyticsHandlers:
 
     async def handle_portfolio_analytics(
         self, callback: types.CallbackQuery, callback_data: AnalyticsCallback
-    ):
+    ) -> None:
         """Show detailed portfolio P&L analytics."""
         try:
             telegram_id = callback.from_user.id
@@ -225,7 +226,7 @@ class AnalyticsHandlers:
 
     async def handle_performance_analytics(
         self, callback: types.CallbackQuery, callback_data: AnalyticsCallback
-    ):
+    ) -> None:
         """Show detailed performance metrics."""
         try:
             telegram_id = callback.from_user.id
@@ -322,7 +323,7 @@ class AnalyticsHandlers:
 
     async def handle_trade_history(
         self, callback: types.CallbackQuery, callback_data: AnalyticsCallback
-    ):
+    ) -> None:
         """Show trade history analytics."""
         try:
             telegram_id = callback.from_user.id
@@ -431,7 +432,7 @@ class AnalyticsHandlers:
             )
             await callback.answer("❌ Error loading trade history", show_alert=True)
 
-    async def handle_risk_analytics(self, callback: types.CallbackQuery):
+    async def handle_risk_analytics(self, callback: types.CallbackQuery) -> None:
         """Show risk analysis and metrics."""
         try:
             telegram_id = callback.from_user.id

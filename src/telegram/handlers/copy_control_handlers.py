@@ -2,15 +2,18 @@
 Copy trading control handlers for Telegram bot (/copy_start, /copy_stop)
 """
 
-from aiogram import Router
-from aiogram.types import (
-    Message,
-    CallbackQuery,
-    InlineKeyboardMarkup,
-    InlineKeyboardButton,
-)
-from aiogram.filters import Command
+from typing import Any
+
 import structlog
+from aiogram import Router
+from aiogram.filters import Command
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
+
 from ..core.validators import ValidationError, create_validators
 
 logger = structlog.get_logger()
@@ -19,13 +22,13 @@ logger = structlog.get_logger()
 class CopyControlHandlers:
     """Copy trading control command handlers"""
 
-    def __init__(self, database_manager):
+    def __init__(self, database_manager: Any) -> None:
         self.db = database_manager
         self.router = Router()
         self.validators = create_validators(database_manager)
         self._setup_handlers()
 
-    def _setup_handlers(self):
+    def _setup_handlers(self) -> None:
         """Setup copy control command handlers"""
         # Legacy commands (backward compatibility)
         self.router.message.register(self.handle_copy_start, Command("copy_start"))
@@ -36,7 +39,7 @@ class CopyControlHandlers:
             self.handle_copy_control_callback, lambda c: c.data.startswith("copy_")
         )
 
-    async def handle_copy_control_callback(self, callback: CallbackQuery):
+    async def handle_copy_control_callback(self, callback: CallbackQuery) -> None:
         """Handle copy control interactive callbacks"""
         user_id = callback.from_user.id
         action = callback.data
@@ -67,7 +70,7 @@ class CopyControlHandlers:
             )
             await callback.answer("❌ Error processing request")
 
-    async def _handle_copy_start_interactive(self, callback: CallbackQuery):
+    async def _handle_copy_start_interactive(self, callback: CallbackQuery) -> None:
         """Interactive copy start with confirmation"""
         user_id = callback.from_user.id
 
@@ -196,7 +199,7 @@ class CopyControlHandlers:
                 ),
             )
 
-    async def _handle_copy_stop_interactive(self, callback: CallbackQuery):
+    async def _handle_copy_stop_interactive(self, callback: CallbackQuery) -> None:
         """Interactive copy stop with confirmation"""
         user_id = callback.from_user.id
 
@@ -310,7 +313,7 @@ class CopyControlHandlers:
                 ),
             )
 
-    async def _handle_pause_trading(self, callback: CallbackQuery):
+    async def _handle_pause_trading(self, callback: CallbackQuery) -> None:
         """Handle pause trading - redirect to unified Control Room after action"""
         user_id = callback.from_user.id
 
@@ -326,7 +329,7 @@ class CopyControlHandlers:
             logger.error("Pause trading error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error pausing trading")
 
-    async def _handle_resume_trading(self, callback: CallbackQuery):
+    async def _handle_resume_trading(self, callback: CallbackQuery) -> None:
         """Handle resume trading - redirect to unified Control Room after action"""
         user_id = callback.from_user.id
 
@@ -343,7 +346,7 @@ class CopyControlHandlers:
             await callback.answer("❌ Error resuming trading")
 
 
-    async def handle_copy_start(self, message: Message):
+    async def handle_copy_start(self, message: Message) -> None:
         """Handle /copy_start command - activate all subscriptions"""
         user_id = message.from_user.id
 
@@ -426,7 +429,7 @@ class CopyControlHandlers:
                 "❌ Unable to start copy trading. Please try again later."
             )
 
-    async def handle_copy_stop(self, message: Message):
+    async def handle_copy_stop(self, message: Message) -> None:
         """Handle /copy_stop command - deactivate all subscriptions"""
         user_id = message.from_user.id
 
@@ -492,12 +495,13 @@ class CopyControlHandlers:
                 "❌ Unable to stop copy trading. Please try again later."
             )
 
-    async def _refresh_copy_control_interface(self, callback: CallbackQuery):
+    async def _refresh_copy_control_interface(self, callback: CallbackQuery) -> None:
         """Helper method to refresh the copy control interface without mock state objects"""
-        from .navigation_handler import NavigationHandler
         from aiogram.fsm.context import FSMContext
 
-        nav = NavigationHandler(self.db)
+        from .navigation_handler import NavigationHandlers
+
+        nav = NavigationHandlers(self.db)
 
         # Get the FSMContext from the callback - proper way to handle state
         state = FSMContext(

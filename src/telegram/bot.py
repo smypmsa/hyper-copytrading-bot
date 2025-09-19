@@ -3,10 +3,12 @@ Real Telegram bot implementation with full command handling.
 """
 
 import asyncio
-from typing import Dict, Any
+from typing import Any, Dict
+
+import structlog
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-import structlog
+
 from .main_handlers import MainHandlers
 
 logger = structlog.get_logger()
@@ -17,7 +19,7 @@ class TelegramBot:
     Real Telegram bot with full command handling and user registration.
     """
 
-    def __init__(self, token: str, database_manager):
+    def __init__(self, token: str, database_manager) -> None:
         self.token = token
         self.db = database_manager
         self.bot = None
@@ -45,7 +47,7 @@ class TelegramBot:
             logger.error("Bot initialization failed", error=str(e))
             raise RuntimeError(f"Failed to initialize Telegram bot: {e}") from e
 
-    async def start(self):
+    async def start(self) -> None:
         """Start the telegram bot"""
         logger.info("Starting Telegram bot")
         self.running = True
@@ -61,7 +63,7 @@ class TelegramBot:
             logger.error("Bot polling failed", error=str(e))
             raise RuntimeError(f"Failed to start Telegram bot: {e}") from e
 
-    async def stop(self):
+    async def stop(self) -> None:
         """Stop the bot"""
         logger.info("Stopping Telegram bot")
         self.running = False
