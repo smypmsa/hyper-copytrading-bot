@@ -12,9 +12,10 @@ from aiogram.types import (
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 import structlog
+import re
 
 from ..ui.states import LeaderSetupStates
-from ..ui.keyboards import ButtonStyle, NavigationButtons
+from ..ui.keyboards import ButtonStyle, NavigationButtons, KeyboardFactory
 
 logger = structlog.get_logger()
 
@@ -45,10 +46,6 @@ class CopytradeHandlers:
         self.router.message.register(
             self.process_copy_ratio,
             StateFilter(LeaderSetupStates.waiting_for_ratio),
-        )
-        self.router.message.register(
-            self.process_leader_confirmation,
-            StateFilter(LeaderSetupStates.waiting_for_confirmation),
         )
 
     async def handle_copytrade(self, message: Message, state: FSMContext):
@@ -199,13 +196,6 @@ class CopytradeHandlers:
                             else ButtonStyle.STATUS_INACTIVE.value
                         )
 
-                        # Debug logging to verify status
-                        logger.debug(
-                            "Leader status",
-                            leader_name=leader_name,
-                            is_active=is_active,
-                            status_icon=status_icon,
-                        )
 
                         management_buttons.append(
                             [
@@ -287,7 +277,6 @@ class CopytradeHandlers:
                 # Handle inline ratio selection for new leader
                 await self._handle_inline_ratio_selection(callback, user_id, action)
 
-            # Removed popular leaders functionality - Add Leader goes directly to address entry
 
             await callback.answer()
 
@@ -301,42 +290,9 @@ class CopytradeHandlers:
             user_data = await self.db.get_user(user_id)
             subscriptions = await self.db.get_user_subscriptions(user_id)
 
-            keyboard = InlineKeyboardMarkup(
-                inline_keyboard=[
-                    [
-                        InlineKeyboardButton(
-                            text="Add Leader", callback_data="copytrade_add_leader"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="View Leaders", callback_data="copytrade_view_subs"
-                        )
-                    ],
-                    [
-                        InlineKeyboardButton(
-                            text="Edit Leaders", callback_data="copytrade_manage"
-                        )
-                    ],
-                ]
-            )
-
-            active_subs = [sub for sub in subscriptions if sub.get("is_active")]
-            total_subs = len(subscriptions)
-            active_count = len(active_subs)
-
-            copytrade_text = f"""📊 <b>Manage Leaders</b>
-
-Add and manage the professional traders you want to copy.
-
-<b>Leader Status:</b>
-• Total Leaders: {total_subs}
-• Active: {active_count}
-• Inactive: {total_subs - active_count}
-
-<b>Account Ready:</b>
-• API Keys: {"Configured" if user_data.get("encrypted_api_key") else "Not Configured"}
-• Wallet: {"Connected" if user_data.get("wallet_address") else "Not Connected"}"""
+            # Use centralized copy trading menu from KeyboardFactory
+            keyboard = KeyboardFactory.copytrade_menu()
+            copytrade_text = KeyboardFactory.copytrade_menu_text(user_data, subscriptions)
 
             await message.edit_text(
                 copytrade_text, parse_mode="HTML", reply_markup=keyboard
@@ -661,34 +617,6 @@ Select an action:"""
             await message.reply("❌ Error processing ratio. Please try again later.")
             await state.clear()
 
-    async def process_leader_confirmation(self, message: Message, state: FSMContext):
-        """Process leader subscription confirmation - DEPRECATED: Use inline buttons instead"""
-
-        # Redirect to inline interface
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="➕ Add Leader", callback_data="copytrade_add_leader"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="← Back to Manage Leaders", callback_data="copytrade_back"
-                    )
-                ],
-                [InlineKeyboardButton(text="← Main Menu", callback_data="hub_main")],
-            ]
-        )
-
-        await message.reply(
-            "ℹ️ <b>Use Inline Interface</b>\n\n"
-            "Please use the button interface to add leaders.\n"
-            "Text-based commands are no longer supported.",
-            parse_mode="HTML",
-            reply_markup=keyboard,
-        )
-        await state.clear()
 
     async def _handle_leader_toggle(
         self, callback: CallbackQuery, user_id: int, leader_prefix: str
@@ -969,8 +897,6 @@ Select an action:"""
 
             # Extract the full address from the message text
             # Look for the address pattern in the message
-            import re
-
             address_pattern = r"0x[a-fA-F0-9]{40}"
             address_match = re.search(address_pattern, message_text)
 
@@ -1076,7 +1002,6 @@ Select an action:"""
             )
             await callback.answer("❌ Error processing ratio selection")
 
-    # Removed popular leaders functionality - Add Leader goes directly to address entry
 
     def get_router(self) -> Router:
         """Get the configured router"""

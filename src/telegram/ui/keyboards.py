@@ -115,11 +115,7 @@ class NavigationButtons:
         back_label: str = None,
         include_main_menu: bool = True
     ) -> List[List[InlineKeyboardButton]]:
-        """
-        Create navigation for top-level menus (Level 2) - shows Back to Main Menu.
-
-        DEPRECATED for deep submenus - use create_hierarchical_navigation() instead.
-        """
+        """Create navigation for top-level menus (Level 2) - shows Back to Main Menu."""
         navigation_rows = []
 
         # Add specific back button if provided
@@ -136,10 +132,6 @@ class NavigationButtons:
 class StandardButtons:
     """Pre-defined standard buttons with consistent labels and callbacks."""
 
-    @staticmethod
-    def back_to_main() -> InlineKeyboardButton:
-        """Standard back to main menu button - DEPRECATED: Use NavigationButtons.back_to_main()."""
-        return NavigationButtons.back_to_main()
 
     @staticmethod
     def cancel() -> InlineKeyboardButton:
@@ -189,49 +181,6 @@ class StandardButtons:
 class KeyboardFactory:
     """Factory class for creating standardized keyboards."""
 
-    @staticmethod
-    def main_menu() -> InlineKeyboardMarkup:
-        """Create the main menu keyboard."""
-        return InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(
-                        text="Wallet",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.NAVIGATION, CallbackPattern.WALLET
-                        ),
-                    ),
-                    InlineKeyboardButton(
-                        text="Manage Leaders",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.NAVIGATION, CallbackPattern.LEADERS
-                        ),
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="Copy Trading",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.NAVIGATION, CallbackPattern.COPYTRADING
-                        ),
-                    ),
-                    InlineKeyboardButton(
-                        text="Analytics",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.NAVIGATION, CallbackPattern.ANALYTICS
-                        ),
-                    ),
-                ],
-                [
-                    InlineKeyboardButton(
-                        text="Settings",
-                        callback_data=CallbackPattern.build(
-                            CallbackPattern.NAVIGATION, CallbackPattern.SETTINGS
-                        ),
-                    )
-                ],
-            ]
-        )
 
     @staticmethod
     def wallet_menu() -> InlineKeyboardMarkup:
@@ -239,22 +188,82 @@ class KeyboardFactory:
         buttons = [
             [
                 InlineKeyboardButton(
-                    text="Check Balance",
-                    callback_data=CallbackPattern.build(
-                        CallbackPattern.WALLET, CallbackPattern.VIEW, "balance"
-                    ),
-                ),
+                    text="Check Balance", callback_data="wallet_balance"
+                )
+            ],
+            [
                 InlineKeyboardButton(
-                    text="Update API Keys",
-                    callback_data=CallbackPattern.build(
-                        CallbackPattern.WALLET, CallbackPattern.EDIT, "keys"
-                    ),
-                ),
+                    text="Update API Keys", callback_data="wallet_update_keys"
+                )
             ],
         ]
         # Add standardized navigation
         buttons.extend(NavigationButtons.create_standard_navigation())
         return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+    @staticmethod
+    def wallet_menu_text(user_data: dict) -> str:
+        """Create wallet menu text with user data."""
+        wallet_addr = user_data.get("wallet_address") or "Not set"
+        if wallet_addr != "Not set" and len(wallet_addr) > 10:
+            masked_address = f"{wallet_addr[:6]}...{wallet_addr[-4:]}"
+        else:
+            masked_address = wallet_addr
+
+        return f"""💰 <b>Wallet Management</b>
+
+Manage your Hyperliquid wallet and API credentials.
+
+<b>Wallet Information:</b>
+• Address: <code>{masked_address}</code>
+• API Keys: <code>{"✅ Configured" if user_data.get("encrypted_api_key") else "❌ Not Set"}</code>
+• Status: <code>{"✅ Active" if user_data.get("is_active") else "❌ Inactive"}</code>
+
+Securely store and update your trading keys."""
+
+    @staticmethod
+    def copytrade_menu() -> InlineKeyboardMarkup:
+        """Create copy trading/leaders management keyboard."""
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    text="➕ Add Leader", callback_data="copytrade_add_leader"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="View Leaders", callback_data="copytrade_view_subs"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="Edit Leaders", callback_data="copytrade_manage"
+                )
+            ],
+        ]
+        # Add standardized navigation
+        buttons.extend(NavigationButtons.create_standard_navigation())
+        return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+    @staticmethod
+    def copytrade_menu_text(user_data: dict, subscriptions: list) -> str:
+        """Create copy trading menu text with user data."""
+        active_subs = [sub for sub in subscriptions if sub.get("is_active")]
+        total_subs = len(subscriptions)
+        active_count = len(active_subs)
+
+        return f"""📊 <b>Manage Leaders</b>
+
+Add and manage the professional traders you want to copy.
+
+<b>Leader Status:</b>
+• Total Leaders: {total_subs}
+• Active: {active_count}
+• Inactive: {total_subs - active_count}
+
+<b>Account Ready:</b>
+• API Keys: {"✅ Configured" if user_data.get("encrypted_api_key") else "❌ Not Configured"}
+• Wallet: {"✅ Connected" if user_data.get("wallet_address") else "❌ Not Connected"}"""
 
     @staticmethod
     def leaders_menu() -> InlineKeyboardMarkup:
@@ -669,19 +678,6 @@ class MessageFormatter:
         """Format info message with consistent styling."""
         return f"{ButtonStyle.INFO.value} {message}"
 
-    @staticmethod
-    def coming_soon_message(
-        feature_name: str, description: str, details: Optional[str] = None
-    ) -> str:
-        """Format standardized 'coming soon' message for not-implemented features."""
-        message = f"{feature_name}\n\n"
-        message += f"{ButtonStyle.WARNING.value} <b>Feature coming soon!</b>\n\n"
-        message += f"{description}\n"
-
-        if details:
-            message += f"\n<i>{details}</i>"
-
-        return message
 
 
 # Export main classes for easy importing

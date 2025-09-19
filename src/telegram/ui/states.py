@@ -19,7 +19,6 @@ class LeaderSetupStates(StatesGroup):
 
     waiting_for_address = State()
     waiting_for_ratio = State()
-    waiting_for_confirmation = State()
 
 
 class SettingsStates(StatesGroup):

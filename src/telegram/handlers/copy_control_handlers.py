@@ -11,7 +11,7 @@ from aiogram.types import (
 )
 from aiogram.filters import Command
 import structlog
-from ..ui.keyboards import NavigationButtons
+from ..core.response_manager import ResponseManager
 
 logger = structlog.get_logger()
 
@@ -53,9 +53,9 @@ class CopyControlHandlers:
             elif action == "copy_stop_confirm":
                 await self._handle_copy_stop_interactive(callback)
             elif action == "copy_pause_all":
-                await self._handle_copy_pause_interactive(callback)
+                await self._handle_pause_trading(callback)
             elif action == "copy_status_refresh":
-                await self._handle_copy_status_refresh(callback)
+                await self._refresh_copy_control_interface(callback)
 
         except Exception as e:
             logger.error(
@@ -74,20 +74,7 @@ class CopyControlHandlers:
             # Check if user is registered
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await callback.message.edit_text(
-                    "❌ <b>Registration Required</b>\n\n"
-                    "Create your account before starting copy trading.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="🔐 Register", callback_data="hub_register"
-                                )
-                            ],
-                        ]
-                    ),
-                )
+                await ResponseManager.registration_required(callback, "copy control features")
                 return
 
             # Validate API keys
@@ -264,20 +251,7 @@ class CopyControlHandlers:
             # Check if user is registered
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await callback.message.edit_text(
-                    "❌ <b>Registration Required</b>\n\n"
-                    "Create your account before starting copy trading.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="🔐 Register", callback_data="hub_register"
-                                )
-                            ],
-                        ]
-                    ),
-                )
+                await ResponseManager.registration_required(callback, "copy control features")
                 return
 
             # Get subscriptions
@@ -416,17 +390,7 @@ class CopyControlHandlers:
             logger.info("Trading paused via control room", user_id=user_id)
 
             # Redirect to unified Control Room menu (DRY principle)
-            from .navigation_handler import NavigationHandler
-            nav = NavigationHandler(self.db)
-            from aiogram.fsm.context import FSMContext
-
-            # Create a mock state context
-            class MockState:
-                async def clear(self):
-                    pass
-
-            state = MockState()
-            await nav._show_copy_control(callback, state)
+            await self._refresh_copy_control_interface(callback)
 
         except Exception as e:
             logger.error("Pause trading error", user_id=user_id, error=str(e))
@@ -442,35 +406,12 @@ class CopyControlHandlers:
             logger.info("Trading resumed via control room", user_id=user_id)
 
             # Redirect to unified Control Room menu (DRY principle)
-            from .navigation_handler import NavigationHandler
-            nav = NavigationHandler(self.db)
-            from aiogram.fsm.context import FSMContext
-
-            # Create a mock state context
-            class MockState:
-                async def clear(self):
-                    pass
-
-            state = MockState()
-            await nav._show_copy_control(callback, state)
+            await self._refresh_copy_control_interface(callback)
 
         except Exception as e:
             logger.error("Resume trading error", user_id=user_id, error=str(e))
             await callback.answer("❌ Error resuming trading")
 
-    async def _handle_copy_pause_interactive(self, callback: CallbackQuery):
-        """Legacy pause all leaders - redirect to new pause functionality"""
-        await self._handle_pause_trading(callback)
-
-    async def _handle_copy_status_refresh(self, callback: CallbackQuery):
-        """Legacy refresh status - not used in new Control room design"""
-        # Redirect to main Control room view
-        from .navigation_handler import NavigationHandler
-
-        nav = NavigationHandler(self.db)
-        from aiogram.fsm.context import FSMContext
-        state = FSMContext()  # Create a basic state context
-        await nav._show_copy_control(callback, state)
 
     async def handle_copy_start(self, message: Message):
         """Handle /copy_start command - activate all subscriptions"""
@@ -480,7 +421,7 @@ class CopyControlHandlers:
             # Check if user is registered
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await message.reply("❌ Please register first using /register")
+                await ResponseManager.registration_required_message(message, "copy control features")
                 return
 
             # Validate API keys are configured
@@ -584,7 +525,7 @@ class CopyControlHandlers:
             # Check if user is registered
             user_data = await self.db.get_user(user_id)
             if not user_data:
-                await message.reply("❌ Please register first using /register")
+                await ResponseManager.registration_required_message(message, "copy control features")
                 return
 
             # Get user's subscriptions
@@ -651,6 +592,65 @@ class CopyControlHandlers:
             await message.reply(
                 "❌ Unable to stop copy trading. Please try again later."
             )
+
+    async def _refresh_copy_control_interface(self, callback: CallbackQuery):
+        """Helper method to refresh the copy control interface without mock state objects"""
+        from .navigation_handler import NavigationHandler
+        from aiogram.fsm.context import FSMContext
+
+        nav = NavigationHandler(self.db)
+
+        # Get the FSMContext from the callback - proper way to handle state
+        state = FSMContext(
+            storage=callback.bot.session.storage,
+            key=callback.bot._get_context_key(
+                bot_id=callback.bot.id,
+                user_id=callback.from_user.id,
+                chat_id=callback.message.chat.id
+            )
+        ) if hasattr(callback.bot, 'session') else None
+
+        # If we can't get proper state context, call the method directly without state
+        if state is None:
+            # Check if user is registered
+            user_data = await self.db.get_user(callback.from_user.id)
+            if not user_data:
+                from ..core.response_manager import ResponseManager
+                await ResponseManager.registration_required(callback, "this feature")
+                return
+
+            # Get trading status and show interface directly
+            is_trading_paused = await self.db.get_global_trading_status(callback.from_user.id)
+            keyboard = nav.create_copy_control_menu(is_trading_paused)
+
+            # Get current leader status for display
+            try:
+                subscriptions = await self.db.get_user_subscriptions(callback.from_user.id)
+                enabled_count = sum(1 for sub in subscriptions if sub.get("is_active", False)) if subscriptions else 0
+                total_count = len(subscriptions) if subscriptions else 0
+            except Exception:
+                enabled_count = 0
+                total_count = 0
+
+            status_text = "⏸️ Paused" if is_trading_paused else "▶️ Running"
+
+            control_text = f"""🎛️ <b>Control Room</b>
+
+Manage your copy trading operations.
+
+<b>Trading Status:</b> {status_text}
+<b>Active Leaders:</b> {enabled_count}/{total_count}
+
+Control your copy trading from here."""
+
+            await callback.message.edit_text(
+                control_text,
+                parse_mode="HTML",
+                reply_markup=keyboard
+            )
+        else:
+            # Use proper state context
+            await nav._show_copy_control(callback, state)
 
     def get_router(self) -> Router:
         """Get the configured router"""
