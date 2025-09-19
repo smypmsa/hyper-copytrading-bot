@@ -117,11 +117,12 @@ async def main():
 
     # Initialize copy trading engine
     engine = CopyTradingEngine(config)
+    shutdown_event = asyncio.Event()
 
-    # Setup signal handlers for graceful shutdown
+    # Setup proper async signal handlers for graceful shutdown
     def signal_handler(sig, frame):
         logger.info("Shutdown signal received", signal=sig)
-        asyncio.create_task(engine.stop())
+        shutdown_event.set()
 
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
@@ -129,12 +130,37 @@ async def main():
     try:
         # Initialize and start the engine
         await engine.initialize()
-        await engine.start()
+
+        # Start engine in background task
+        engine_task = asyncio.create_task(engine.start())
+
+        # Wait for either engine completion or shutdown signal
+        shutdown_task = asyncio.create_task(shutdown_event.wait())
+
+        done, pending = await asyncio.wait(
+            [engine_task, shutdown_task],
+            return_when=asyncio.FIRST_COMPLETED
+        )
+
+        # Cancel pending tasks
+        for task in pending:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+        # If shutdown was requested, stop the engine gracefully
+        if shutdown_event.is_set():
+            logger.info("Shutting down gracefully...")
+            await engine.stop()
 
     except KeyboardInterrupt:
         logger.info("Shutdown requested by user")
+        await engine.stop()
     except Exception as e:
         logger.error("Fatal error", error=str(e))
+        await engine.stop()
         sys.exit(1)
     finally:
         logger.info("Copy trading bot shutdown complete")
@@ -210,7 +236,18 @@ if __name__ == "__main__":
 
     # Run the main application
     try:
-        asyncio.run(main())
+        # Use asyncio.run with proper signal handling on Unix systems
+        if sys.platform != 'win32':
+            # For Unix systems, let asyncio handle signals properly
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                loop.run_until_complete(main())
+            finally:
+                loop.close()
+        else:
+            # For Windows, use standard asyncio.run
+            asyncio.run(main())
     except KeyboardInterrupt:
         logger.info("Application shutdown requested by user")
     except Exception as e:

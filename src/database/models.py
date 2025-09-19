@@ -203,6 +203,7 @@ class DatabaseSchema:
                 notifications_enabled BOOLEAN DEFAULT TRUE,
                 take_profit DECIMAL(5,2) DEFAULT 0.05,
                 stop_loss DECIMAL(5,2) DEFAULT 0.02,
+                global_trading_paused BOOLEAN DEFAULT FALSE,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (telegram_id) REFERENCES users(telegram_id)

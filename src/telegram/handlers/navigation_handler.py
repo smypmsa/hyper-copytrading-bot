@@ -391,7 +391,7 @@ Adjust these settings to match your trading strategy."""
         """Handle monitor_back callback - redirect to unified Monitor menu"""
         await callback.answer()
         await state.clear()
-        await self._route_to_monitor(callback, state)
+        await self._show_monitor(callback, state)
 
     async def handle_analytics_back(self, callback: CallbackQuery, state: FSMContext) -> None:
         """Handle analytics_back callback - redirect to unified Analytics menu"""
@@ -428,11 +428,13 @@ Adjust these settings to match your trading strategy."""
         except Exception:
             leader_status = "Leaders: Unknown"
 
-        # Trading status for display
+        # Trading status for display - consistent with button text
         if is_trading_paused:
-            trading_status = "Trading: <b>Paused</b>"
+            trading_status = "Trading: <b>PAUSED</b>"
+            status_desc = "Copy trading is currently paused. Use Resume to start copying."
         else:
-            trading_status = "Trading: <b>Active</b>"
+            trading_status = "Trading: <b>ACTIVE</b>"
+            status_desc = "Copy trading is running. Trades will be copied automatically."
 
         copycontrol_text = f"""<b>Control Room</b>
 
@@ -441,7 +443,7 @@ Start, stop, and control your copy trading operations.
 {leader_status}
 {trading_status}
 
-Pause/Resume affects copying without changing leader settings."""
+{status_desc}"""
 
         await callback.message.edit_text(
             copycontrol_text, parse_mode="HTML", reply_markup=keyboard
@@ -468,17 +470,19 @@ Pause/Resume affects copying without changing leader settings."""
 
 Monitor your trading activity and account status.
 
-Available features:
-• Check account balance in Wallet
-• View copy trading status in Control Room
-• Monitor leaders in Manage Leaders
+View your active orders, open positions, and trading history.
 
-Use the buttons below to access specific monitoring features."""
+<i>Note: Individual monitoring features will be available soon.</i>"""
 
         keyboard = InlineKeyboardMarkup(
             inline_keyboard=[
-                [InlineKeyboardButton(text="💰 Check Balance", callback_data="hub_wallet")],
-                [InlineKeyboardButton(text="🎛️ Control Room", callback_data="hub_copycontrol")],
+                [
+                    InlineKeyboardButton(text="📋 Open Orders", callback_data="monitor_open_orders"),
+                    InlineKeyboardButton(text="📈 Open Positions", callback_data="monitor_open_positions"),
+                ],
+                [
+                    InlineKeyboardButton(text="📜 Trade History", callback_data="monitor_history"),
+                ],
                 [InlineKeyboardButton(text="← Back to Main Menu", callback_data="hub_main")],
             ]
         )

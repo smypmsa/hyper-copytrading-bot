@@ -200,7 +200,7 @@ class WalletHandlers:
                     client = HyperliquidClient(
                         api_key=api_key,
                         private_key=secret_key,
-                        is_testnet=False  # Production mainnet
+                        testnet=False  # Production mainnet
                     )
 
                     # Get user state (includes balance and positions)
@@ -329,7 +329,7 @@ class WalletHandlers:
                             client = HyperliquidClient(
                                 api_key=api_key,
                                 private_key=secret_key,
-                                is_testnet=False  # Production mainnet
+                                testnet=False  # Production mainnet
                             )
 
                             # Test connection by getting user state

@@ -503,56 +503,51 @@ class CopyControlHandlers:
 
         nav = NavigationHandlers(self.db)
 
-        # Get the FSMContext from the callback - proper way to handle state
-        state = FSMContext(
-            storage=callback.bot.session.storage,
-            key=callback.bot._get_context_key(
-                bot_id=callback.bot.id,
-                user_id=callback.from_user.id,
-                chat_id=callback.message.chat.id
-            )
-        ) if hasattr(callback.bot, 'session') else None
+        # For callback queries, we don't need FSMContext for basic navigation
+        # The navigation handler can work without state for global trading controls
+        state = None
 
-        # If we can't get proper state context, call the method directly without state
-        if state is None:
-            # Check if user is registered
-            try:
-                await self.validators['user'].require_registration(callback, "this feature")
-            except ValidationError:
-                return
+        # Always call the method directly without state for global controls
+        # Check if user is registered
+        try:
+            await self.validators['user'].require_registration(callback, "this feature")
+        except ValidationError:
+            return
 
-            # Get trading status and show interface directly
-            is_trading_paused = await self.db.get_global_trading_status(callback.from_user.id)
-            keyboard = nav.create_copy_control_menu(is_trading_paused)
+        # Get trading status and show interface directly
+        is_trading_paused = await self.db.get_global_trading_status(callback.from_user.id)
+        keyboard = nav.create_copy_control_menu(is_trading_paused)
 
-            # Get current leader status for display
-            try:
-                subscriptions = await self.db.get_user_subscriptions(callback.from_user.id)
-                enabled_count = sum(1 for sub in subscriptions if sub.get("is_active", False)) if subscriptions else 0
-                total_count = len(subscriptions) if subscriptions else 0
-            except Exception:
-                enabled_count = 0
-                total_count = 0
+        # Get current leader status for display
+        try:
+            subscriptions = await self.db.get_user_subscriptions(callback.from_user.id)
+            enabled_count = sum(1 for sub in subscriptions if sub.get("is_active", False)) if subscriptions else 0
+            total_count = len(subscriptions) if subscriptions else 0
+        except Exception:
+            enabled_count = 0
+            total_count = 0
 
-            status_text = "⏸️ Paused" if is_trading_paused else "▶️ Running"
+        if is_trading_paused:
+            status_text = "⏸️ <b>PAUSED</b>"
+            status_desc = "Copy trading is currently paused. Resume to start copying trades."
+        else:
+            status_text = "▶️ <b>ACTIVE</b>"
+            status_desc = "Copy trading is running. Trades will be copied according to your settings."
 
-            control_text = f"""🎛️ <b>Control Room</b>
+        control_text = f"""🎛️ <b>Control Room</b>
 
 Manage your copy trading operations.
 
-<b>Trading Status:</b> {status_text}
+<b>Status:</b> {status_text}
 <b>Active Leaders:</b> {enabled_count}/{total_count}
 
-Control your copy trading from here."""
+{status_desc}"""
 
-            await callback.message.edit_text(
-                control_text,
-                parse_mode="HTML",
-                reply_markup=keyboard
-            )
-        else:
-            # Use proper state context
-            await nav._show_copy_control(callback, state)
+        await callback.message.edit_text(
+            control_text,
+            parse_mode="HTML",
+            reply_markup=keyboard
+        )
 
     def get_router(self) -> Router:
         """Get the configured router"""
