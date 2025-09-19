@@ -459,6 +459,46 @@ class AddNotificationTablesMigration(Migration):
         # to avoid data loss
 
 
+class AddAdminUserSupportMigration(Migration):
+    """Add admin user support for monitoring access"""
+
+    def __init__(self):
+        super().__init__(
+            "009_add_admin_user_support",
+            "Add admin user support for monitoring dashboard access"
+        )
+
+    async def up(self, connection: aiosqlite.Connection):
+        """Add is_admin column to users table"""
+        try:
+            await connection.execute(
+                "ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT FALSE"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+        try:
+            await connection.execute(
+                "ALTER TABLE users ADD COLUMN admin_granted_at TIMESTAMP"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+        try:
+            await connection.execute(
+                "ALTER TABLE users ADD COLUMN admin_granted_by BIGINT"
+            )
+        except Exception:
+            # Column might already exist
+            pass
+
+    async def down(self, connection: aiosqlite.Connection):
+        """Remove admin columns (not supported in SQLite)"""
+        pass
+
+
 # Migration registry
 def get_all_migrations() -> List[Migration]:
     """Get all available migrations"""
@@ -471,6 +511,7 @@ def get_all_migrations() -> List[Migration]:
         AddGlobalTradingPauseMigration(),
         AddPerformanceIndexesMigration(),
         AddNotificationTablesMigration(),
+        AddAdminUserSupportMigration(),
     ]
 
 

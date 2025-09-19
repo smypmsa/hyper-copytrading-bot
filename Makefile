@@ -74,6 +74,25 @@ run-dev: ## Run the bot in development mode
 deploy: ## Deploy with Docker Compose
 	docker-compose up -d
 
+# Production deployment operations
+validate-deployment: ## Validate deployment readiness
+	uv run python scripts/validate_deployment.py --environment production --verbose
+
+validate-staging: ## Validate staging deployment
+	uv run python scripts/validate_deployment.py --environment staging --verbose
+
+deploy-production: ## Deploy to production with full validation
+	./scripts/deploy_production.sh --environment production
+
+deploy-staging: ## Deploy to staging environment
+	./scripts/deploy_production.sh --environment staging
+
+deploy-dry-run: ## Preview production deployment steps
+	./scripts/deploy_production.sh --environment production --dry-run
+
+deploy-force: ## Force deploy to production (skip validation)
+	./scripts/deploy_production.sh --environment production --force --skip-validation
+
 deploy-build: ## Build and deploy with Docker Compose
 	docker-compose up -d --build
 

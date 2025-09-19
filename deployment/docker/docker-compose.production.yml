@@ -1,0 +1,152 @@
+version: '3.8'
+
+services:
+  copytrading-bot:
+    build:
+      context: ../..
+      dockerfile: deployment/docker/Dockerfile.production
+    container_name: hyperliquid-copytrading-bot
+    restart: unless-stopped
+    environment:
+      # Core Configuration
+      - HYPERLIQUID_API_URL=${HYPERLIQUID_API_URL:-https://api.hyperliquid.xyz}
+      - DATABASE_PATH=${DATABASE_PATH:-/app/data/hyperliquid_bot.db}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+
+      # Optional Configuration
+      - REDIS_URL=${REDIS_URL}
+      - WEBHOOK_URL=${WEBHOOK_URL}
+      - SENTRY_DSN=${SENTRY_DSN}
+      - PROMETHEUS_PORT=${PROMETHEUS_PORT:-8080}
+      - BACKUP_DIR=${BACKUP_DIR:-/app/backups}
+
+      # Performance Configuration
+      - MAX_WORKERS=${MAX_WORKERS:-4}
+      - DATABASE_POOL_SIZE=${DATABASE_POOL_SIZE:-10}
+      - API_RATE_LIMIT=${API_RATE_LIMIT:-100}
+      - WEBSOCKET_RECONNECT_DELAY=${WEBSOCKET_RECONNECT_DELAY:-5}
+
+      # Security Configuration
+      - RATE_LIMIT_BURST=${RATE_LIMIT_BURST:-10}
+      - RATE_LIMIT_WINDOW=${RATE_LIMIT_WINDOW:-60}
+      - SESSION_TIMEOUT=${SESSION_TIMEOUT:-3600}
+    volumes:
+      - app-data:/app/data
+      - app-logs:/app/logs
+      - app-backups:/app/backups
+    ports:
+      - "${HEALTH_CHECK_PORT:-8080}:8080"
+    networks:
+      - copytrading-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
+        reservations:
+          memory: 256M
+          cpus: '0.1'
+
+  redis:
+    image: redis:7-alpine
+    container_name: hyperliquid-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - copytrading-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 300M
+          cpus: '0.2'
+        reservations:
+          memory: 64M
+          cpus: '0.05'
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: hyperliquid-prometheus
+    restart: unless-stopped
+    ports:
+      - "${PROMETHEUS_WEB_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    networks:
+      - copytrading-network
+    depends_on:
+      - copytrading-bot
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.3'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: hyperliquid-grafana
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    networks:
+      - copytrading-network
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.2'
+
+volumes:
+  app-data:
+    driver: local
+  app-logs:
+    driver: local
+  app-backups:
+    driver: local
+  redis-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
+
+networks:
+  copytrading-network:
+    driver: bridge

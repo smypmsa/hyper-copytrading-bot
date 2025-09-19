@@ -1,0 +1,108 @@
+groups:
+  - name: copytrading_bot_alerts
+    rules:
+      # Health status alerts
+      - alert: ServiceDown
+        expr: health_status == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Copy trading bot is down"
+          description: "The copy trading bot health check is failing for more than 1 minute."
+
+      # Error rate alerts
+      - alert: HighErrorRate
+        expr: error_rate > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate detected"
+          description: "Error rate is {{ $value | humanizePercentage }} for more than 5 minutes."
+
+      - alert: CriticalErrorRate
+        expr: error_rate > 0.10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical error rate detected"
+          description: "Error rate is {{ $value | humanizePercentage }} for more than 2 minutes."
+
+      # Order execution alerts
+      - alert: LowOrderSuccessRate
+        expr: order_success_rate < 0.95
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low order success rate"
+          description: "Order success rate is {{ $value | humanizePercentage }} for more than 5 minutes."
+
+      - alert: CriticalOrderSuccessRate
+        expr: order_success_rate < 0.90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical order success rate"
+          description: "Order success rate is {{ $value | humanizePercentage }} for more than 2 minutes."
+
+      # Latency alerts
+      - alert: HighDatabaseLatency
+        expr: database_latency_milliseconds > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High database latency"
+          description: "Database latency is {{ $value }}ms for more than 5 minutes."
+
+      - alert: HighAPILatency
+        expr: api_latency_milliseconds > 5000
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High API latency"
+          description: "API latency is {{ $value }}ms for more than 2 minutes."
+
+      # Resource alerts
+      - alert: HighMemoryUsage
+        expr: memory_usage_ratio > 0.80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage"
+          description: "Memory usage is {{ $value | humanizePercentage }} for more than 5 minutes."
+
+      - alert: CriticalMemoryUsage
+        expr: memory_usage_ratio > 0.90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical memory usage"
+          description: "Memory usage is {{ $value | humanizePercentage }} for more than 2 minutes."
+
+      # User activity alerts
+      - alert: NoActiveUsers
+        expr: active_users_count == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No active users"
+          description: "No active users detected for more than 10 minutes."
+
+      # Trading activity alerts
+      - alert: NoOrdersProcessed
+        expr: increase(total_orders_count[1h]) == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No orders processed"
+          description: "No orders have been processed in the last hour."
