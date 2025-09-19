@@ -249,11 +249,20 @@ class WalletHandlers:
                         ]
                     )
 
-                    await callback.message.edit_text(
-                        balance_text,
-                        parse_mode="HTML",
-                        reply_markup=back_keyboard,
-                    )
+                    try:
+                        await callback.message.edit_text(
+                            balance_text,
+                            parse_mode="HTML",
+                            reply_markup=back_keyboard,
+                        )
+                    except Exception as edit_error:
+                        # Handle "message is not modified" error gracefully
+                        if "message is not modified" in str(edit_error).lower():
+                            # Just answer the callback to acknowledge the refresh
+                            await callback.answer("✅ Balance refreshed (no changes)", show_alert=False)
+                        else:
+                            # Re-raise other errors
+                            raise edit_error
 
                 except Exception as e:
                     logger.error("Balance check error", user_id=user_id, error=str(e))
