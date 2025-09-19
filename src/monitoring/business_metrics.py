@@ -45,8 +45,9 @@ class BusinessMetricsCollector:
     system health, user engagement, and financial performance.
     """
 
-    def __init__(self, db_manager):
+    def __init__(self, db_manager, redis_client=None):
         self.db = db_manager
+        self.redis = redis_client
         self.metrics_cache: Dict[str, List[BusinessMetric]] = {}
         self.collection_interval = timedelta(minutes=5)
 

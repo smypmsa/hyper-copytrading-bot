@@ -6,6 +6,7 @@ These tests use mocked dependencies and do NOT make real Telegram API calls.
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 from aiogram.types import Message, User, Chat
+from aiogram.fsm.context import FSMContext
 
 from src.telegram.basic_handlers import BasicHandlers
 
@@ -18,6 +19,16 @@ def mock_database():
     db.get_user.return_value = None  # User not found by default
     db.create_user.return_value = True  # Successful creation by default
     return db
+
+
+@pytest.fixture
+def mock_state():
+    """Mock FSMContext"""
+    state = AsyncMock(spec=FSMContext)
+    state.get_data.return_value = {}
+    state.set_data = AsyncMock()
+    state.set_state = AsyncMock()
+    return state
 
 
 @pytest.fixture
@@ -35,7 +46,8 @@ def mock_message():
         message.from_user = user
         message.chat = chat
         message.text = text
-        message.answer = AsyncMock()
+        message.reply = AsyncMock()
+        message.reply = AsyncMock()
         message.delete = AsyncMock()
         return message
     return _create_message
@@ -51,34 +63,33 @@ class TestStartCommand:
     """Test /start command functionality"""
 
     @pytest.mark.asyncio
-    async def test_handle_start_command(self, command_handlers, mock_message):
+    async def test_handle_start_command(self, command_handlers, mock_message, mock_state):
         """Test /start command response"""
         message = mock_message("/start", user_id=12345, username="testuser")
 
-        await command_handlers.handle_start(message)
+        await command_handlers.handle_start(message, mock_state)
 
         # Verify reply was called
-        message.answer.assert_called_once()
+        message.reply.assert_called_once()
 
         # Check response contains expected elements
-        answer_args = message.answer.call_args
-        response_text = answer_args[0][0]  # First positional argument
+        reply_args = message.reply.call_args
+        response_text = reply_args[0][0]  # First positional argument
 
         assert "Welcome testuser!" in response_text
-        assert "/register" in response_text
-        assert "/status" in response_text
-        assert "/help" in response_text
+        assert "Hyperliquid Copy Trading Bot" in response_text
+        assert "Copy trades from successful traders" in response_text
 
     @pytest.mark.asyncio
-    async def test_handle_start_command_anonymous_user(self, command_handlers, mock_message):
+    async def test_handle_start_command_anonymous_user(self, command_handlers, mock_message, mock_state):
         """Test /start command with user without username"""
         message = mock_message("/start", user_id=67890, username=None)
 
-        await command_handlers.handle_start(message)
+        await command_handlers.handle_start(message, mock_state)
 
-        message.answer.assert_called_once()
-        answer_args = message.answer.call_args
-        response_text = answer_args[0][0]
+        message.reply.assert_called_once()
+        reply_args = message.reply.call_args
+        response_text = reply_args[0][0]
 
         assert "Welcome Anonymous!" in response_text
 
@@ -93,9 +104,9 @@ class TestHelpCommand:
 
         await command_handlers.handle_help(message)
 
-        message.answer.assert_called_once()
-        answer_args = message.answer.call_args
-        response_text = answer_args[0][0]
+        message.reply.assert_called_once()
+        reply_args = message.reply.call_args
+        response_text = reply_args[0][0]
 
         assert "Help - Copy Trading Bot" in response_text
         assert "/register" in response_text
@@ -116,9 +127,9 @@ class TestStatusCommand:
 
         await command_handlers.handle_status(message)
 
-        message.answer.assert_called_once()
-        answer_args = message.answer.call_args
-        response_text = answer_args[0][0]
+        message.reply.assert_called_once()
+        reply_args = message.reply.call_args
+        response_text = reply_args[0][0]
 
         assert "Please register first" in response_text
         mock_database.get_user.assert_called_once_with(12345)
@@ -136,9 +147,9 @@ class TestStatusCommand:
 
         await command_handlers.handle_status(message)
 
-        message.answer.assert_called_once()
-        answer_args = message.answer.call_args
-        response_text = answer_args[0][0]
+        message.reply.assert_called_once()
+        reply_args = message.reply.call_args
+        response_text = reply_args[0][0]
 
         assert "✅ Active" in response_text
         assert "2024-01-01" in response_text
@@ -159,7 +170,7 @@ class TestStatusCommand:
         mock_database.get_user.assert_called_once()
 
         # Verify error message was sent
-        message.answer.assert_called_once()
-        answer_args = message.answer.call_args
-        response_text = answer_args[0][0]
+        message.reply.assert_called_once()
+        reply_args = message.reply.call_args
+        response_text = reply_args[0][0]
         assert "Unable to retrieve status" in response_text
