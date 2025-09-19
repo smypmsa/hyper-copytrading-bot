@@ -11,7 +11,7 @@ from aiogram.types import (
 )
 from aiogram.filters import Command
 import structlog
-from ..core.response_manager import ResponseManager
+from ..core.validators import ValidationError, create_validators
 
 logger = structlog.get_logger()
 
@@ -22,6 +22,7 @@ class CopyControlHandlers:
     def __init__(self, database_manager):
         self.db = database_manager
         self.router = Router()
+        self.validators = create_validators(database_manager)
         self._setup_handlers()
 
     def _setup_handlers(self):
@@ -71,61 +72,10 @@ class CopyControlHandlers:
         user_id = callback.from_user.id
 
         try:
-            # Check if user is registered
-            user_data = await self.db.get_user(user_id)
-            if not user_data:
-                await ResponseManager.registration_required(callback, "copy control features")
-                return
-
-            # Validate API keys
-            api_key = await self.db.get_user_api_key(user_id)
-            secret_key = await self.db.get_user_secret_key(user_id)
-
-            if not api_key or not secret_key:
-                await callback.message.edit_text(
-                    "❌ <b>API Keys Required</b>\n\n"
-                    "Configure your API credentials before trading.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="Configure Wallet", callback_data="hub_wallet"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                        ]
-                    ),
-                )
-                return
-
-            # Get subscriptions
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-            if not subscriptions:
-                await callback.message.edit_text(
-                    "❌ <b>No Leaders Found</b>\n\n"
-                    "Add professional traders to copy before starting.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="Add Leaders", callback_data="hub_copytrade"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                        ]
-                    ),
-                )
-                return
+            # Validate all trading prerequisites using centralized validators
+            user_data, (api_key, secret_key), subscriptions = await self.validators['trading'].validate_trading_prerequisites(
+                callback, "copy control features"
+            )
 
             # Execute copy start logic (reuse existing logic)
             inactive_count = sum(
@@ -227,6 +177,9 @@ class CopyControlHandlers:
                     ),
                 )
 
+        except ValidationError:
+            # Validation errors are already handled by the validators
+            return
         except Exception as e:
             logger.error("Interactive copy start error", user_id=user_id, error=str(e))
             await callback.message.edit_text(
@@ -248,35 +201,9 @@ class CopyControlHandlers:
         user_id = callback.from_user.id
 
         try:
-            # Check if user is registered
-            user_data = await self.db.get_user(user_id)
-            if not user_data:
-                await ResponseManager.registration_required(callback, "copy control features")
-                return
-
-            # Get subscriptions
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-            if not subscriptions:
-                await callback.message.edit_text(
-                    "ℹ️ <b>No Subscriptions</b>\n\n"
-                    "You don't have any leader subscriptions.",
-                    parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="Add Leaders", callback_data="hub_copytrade"
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="Control Room", callback_data="hub_copycontrol"
-                                )
-                            ],
-                        ]
-                    ),
-                )
-                return
+            # Validate user registration and subscriptions
+            await self.validators['user'].require_registration(callback, "copy control features")
+            subscriptions = await self.validators['user'].require_subscriptions(callback, user_id)
 
             # Execute copy stop logic
             active_count = sum(
@@ -364,6 +291,9 @@ class CopyControlHandlers:
                     ),
                 )
 
+        except ValidationError:
+            # Validation errors are already handled by the validators
+            return
         except Exception as e:
             logger.error("Interactive copy stop error", user_id=user_id, error=str(e))
             await callback.message.edit_text(
@@ -418,34 +348,10 @@ class CopyControlHandlers:
         user_id = message.from_user.id
 
         try:
-            # Check if user is registered
-            user_data = await self.db.get_user(user_id)
-            if not user_data:
-                await ResponseManager.registration_required_message(message, "copy control features")
-                return
-
-            # Validate API keys are configured
-            api_key = await self.db.get_user_api_key(user_id)
-            secret_key = await self.db.get_user_secret_key(user_id)
-
-            if not api_key or not secret_key:
-                await message.reply(
-                    "❌ <b>API Keys Required</b>\n\n"
-                    "Please configure your API keys first using /wallet",
-                    parse_mode="HTML",
-                )
-                return
-
-            # Get user's subscriptions
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-
-            if not subscriptions:
-                await message.reply(
-                    "❌ <b>No Leaders Found</b>\n\n"
-                    "Add leaders to copy first using /copytrade",
-                    parse_mode="HTML",
-                )
-                return
+            # Validate all trading prerequisites
+            user_data, (api_key, secret_key), subscriptions = await self.validators['trading'].validate_trading_prerequisites(
+                message, "copy control features"
+            )
 
             # Count inactive subscriptions
             inactive_count = sum(
@@ -511,6 +417,9 @@ class CopyControlHandlers:
                     "❌ Failed to activate subscriptions. Please try again later."
                 )
 
+        except ValidationError:
+            # Validation errors are already handled by the validators
+            return
         except Exception as e:
             logger.error("Copy start error", user_id=user_id, error=str(e))
             await message.reply(
@@ -522,22 +431,9 @@ class CopyControlHandlers:
         user_id = message.from_user.id
 
         try:
-            # Check if user is registered
-            user_data = await self.db.get_user(user_id)
-            if not user_data:
-                await ResponseManager.registration_required_message(message, "copy control features")
-                return
-
-            # Get user's subscriptions
-            subscriptions = await self.db.get_user_subscriptions(user_id)
-
-            if not subscriptions:
-                await message.reply(
-                    "ℹ️ <b>No Subscriptions</b>\n\n"
-                    "You don't have any leader subscriptions to stop.",
-                    parse_mode="HTML",
-                )
-                return
+            # Validate user registration and subscriptions
+            await self.validators['user'].require_registration(message, "copy control features")
+            subscriptions = await self.validators['user'].require_subscriptions(message, user_id)
 
             # Count active subscriptions
             active_count = sum(
@@ -587,6 +483,9 @@ class CopyControlHandlers:
                     "❌ Failed to stop subscriptions. Please try again later."
                 )
 
+        except ValidationError:
+            # Validation errors are already handled by the validators
+            return
         except Exception as e:
             logger.error("Copy stop error", user_id=user_id, error=str(e))
             await message.reply(
@@ -613,10 +512,9 @@ class CopyControlHandlers:
         # If we can't get proper state context, call the method directly without state
         if state is None:
             # Check if user is registered
-            user_data = await self.db.get_user(callback.from_user.id)
-            if not user_data:
-                from ..core.response_manager import ResponseManager
-                await ResponseManager.registration_required(callback, "this feature")
+            try:
+                await self.validators['user'].require_registration(callback, "this feature")
+            except ValidationError:
                 return
 
             # Get trading status and show interface directly
