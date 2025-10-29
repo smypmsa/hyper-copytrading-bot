@@ -1,4 +1,9 @@
-[WIP]
+> [!WARNING]
+> **WORK IN PROGRESS:** Code contains a lot of artifacts and is actively updated.
+
+> [!WARNING]
+> **NOT FOR PRODUCTION:** Code is for educational purposes only. The author holds no responsibility for usage.
+
 
 # Hyperliquid Copy Trading Bot
 
