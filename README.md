@@ -1,3 +1,5 @@
+[WIP]
+
 # Hyperliquid Copy Trading Bot
 
 A Python-based copy trading bot for Hyperliquid with Telegram interface.
